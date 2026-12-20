@@ -541,6 +541,7 @@ describe('renderSymbol — Status, HQ/Task Force/Dummy, and Amplifiers', () => {
 
     assertWellFormedSafeSvgXml(stacked.svg);
     assertGeometryInsideViewBox(stacked.ast, stacked.viewBox);
+    expect(stacked.viewBox.height).toBeLessThanOrEqual(320);
     expect(findElementsByAttr(stacked.ast, 'data-layer', 'installation-bar')).toHaveLength(1);
     expect(findElementsByAttr(stacked.ast, 'data-layer', 'task-force-bracket')).toHaveLength(1);
     expect(findElementsByAttr(stacked.ast, 'data-amplifier', '25')).toHaveLength(1);
@@ -548,6 +549,112 @@ describe('renderSymbol — Status, HQ/Task Force/Dummy, and Amplifiers', () => {
     expect(findElementsByAttr(stacked.ast, 'data-layer', 'hq-staff')).toHaveLength(1);
     expect(findElementsByAttr(stacked.ast, 'data-status', 'destroyed')).toHaveLength(1);
     expect(findElementsByAttr(stacked.ast, 'data-badge', 'K')).toHaveLength(1);
+  });
+
+  it('seats Feint/Dummy chevron strictly above Task Force bracket with bounded height across all frame shapes and wide echelons', () => {
+    const identities = [
+      SIDC_STANDARD_IDENTITIES.FRIEND,
+      SIDC_STANDARD_IDENTITIES.HOSTILE,
+      SIDC_STANDARD_IDENTITIES.NEUTRAL,
+      SIDC_STANDARD_IDENTITIES.UNKNOWN,
+    ] as const;
+    const amplifiers = [
+      SIDC_AMPLIFIERS.NONE,
+      SIDC_AMPLIFIERS.ARMY,
+      SIDC_AMPLIFIERS.REGION_THEATER,
+      SIDC_AMPLIFIERS.COMMAND,
+    ] as const;
+    const hqTfDummyCodes = [
+      SIDC_HQ_TASK_FORCE_DUMMY.FEINT_DUMMY_TASK_FORCE,
+      SIDC_HQ_TASK_FORCE_DUMMY.FEINT_DUMMY_TASK_FORCE_HEADQUARTERS,
+    ] as const;
+    const symbolSets = [CORE_SYMBOL_SETS.LAND_UNIT, CORE_SYMBOL_SETS.LAND_INSTALLATIONS] as const;
+
+    for (const symbolSet of symbolSets) {
+      for (const standardIdentity of identities) {
+        for (const amplifier of amplifiers) {
+          for (const hqTaskForceDummy of hqTfDummyCodes) {
+            const result = renderSymbol(
+              buildSidc({ symbolSet, standardIdentity, amplifier, hqTaskForceDummy }),
+            );
+            assertWellFormedSafeSvgXml(result.svg);
+            assertGeometryInsideViewBox(result.ast, result.viewBox);
+
+            // No unformatted long floating-point decimals in generated SVG path strings
+            expect(result.svg).not.toMatch(/\.\d{3,}/);
+
+            // Bounded vertical viewBox height (no vertical spire blowups)
+            const maxExpectedHeight = result.parsed.isHeadquarters ? 310 : 240;
+            expect(result.viewBox.height).toBeLessThanOrEqual(maxExpectedHeight);
+
+            const feintEl = findElementsByAttr(result.ast, 'data-layer', 'feint-dummy')[0];
+            const tfEl = findElementsByAttr(result.ast, 'data-layer', 'task-force-bracket')[0];
+            expect(feintEl).toBeDefined();
+            expect(tfEl).toBeDefined();
+
+            const feintMatch =
+              /^M\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+L\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+L\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$/.exec(
+                String(feintEl?.attrs?.d ?? ''),
+              );
+            const tfMatch =
+              /^M\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+V\s+(-?\d+(?:\.\d+)?)\s+H\s+(-?\d+(?:\.\d+)?)\s+V\s+(-?\d+(?:\.\d+)?)$/.exec(
+                String(tfEl?.attrs?.d ?? ''),
+              );
+            expect(feintMatch).not.toBeNull();
+            expect(tfMatch).not.toBeNull();
+
+            const feintBaseY = Number(feintMatch?.[2]);
+            const feintApexY = Number(feintMatch?.[4]);
+            const tfTopY = Number(tfMatch?.[3]);
+
+            // Entire Feint/Dummy chevron sits strictly above the Task Force bracket with zero intersection
+            expect(feintApexY).toBeLessThan(feintBaseY);
+            expect(feintBaseY).toBeLessThan(tfTopY);
+            expect(feintBaseY - feintApexY).toBeCloseTo(30, 1);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps FRAME_SAFE_ZONE mainIcon, modifier1, and modifier2 strictly inside angled Hostile and curved frames', () => {
+    const regions = [
+      FRAME_SAFE_ZONE.mainIcon,
+      FRAME_SAFE_ZONE.modifier1,
+      FRAME_SAFE_ZONE.modifier2,
+    ];
+
+    for (const region of regions) {
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [region.minX, region.minY],
+        [region.maxX, region.minY],
+        [region.minX, region.maxY],
+        [region.maxX, region.maxY],
+      ];
+
+      for (const [x, y] of corners) {
+        const dx = Math.abs(x - 100);
+        const dy = Math.abs(y - 100);
+
+        // Hostile diamond: |dx| + |dy| <= 68 (keep >= 6 units margin inside boundary)
+        expect(dx + dy).toBeLessThanOrEqual(62);
+
+        // Air Hostile pointed roof: y >= 40 + (10 / 11) * |dx| (keep >= 3 units vertical clearance)
+        expect(y).toBeGreaterThanOrEqual(40 + (10 / 11) * dx + 3);
+
+        // Sea Subsurface Hostile V-bottom: y <= 160 - (10 / 11) * |dx| (keep >= 3 units vertical clearance)
+        expect(y).toBeLessThanOrEqual(160 - (10 / 11) * dx - 3);
+
+        // Friend circle (r = 56) & Air/Subsurface dome/bowl (r = 55)
+        expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(52);
+
+        // Friend Land Unit rectangle (28..172 x 52..148)
+        expect(x).toBeGreaterThan(28);
+        expect(x).toBeLessThan(172);
+        expect(y).toBeGreaterThan(52);
+        expect(y).toBeLessThan(148);
+      }
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   SIDC_STATUSES,
 } from '../sidc/index.js';
 import {
+  formatSvgNumber,
   type SvgElementNode,
   svgCircle,
   svgGroup,
@@ -201,10 +202,12 @@ function renderVerticalBars(
   strokeW: number,
 ): readonly SvgElementNode[] {
   const startX = BASE_CENTER_X - ((count - 1) * spacing) / 2;
+  const topY = formatSvgNumber(centerY - halfH);
+  const botY = formatSvgNumber(centerY + halfH);
   const parts: string[] = [];
   for (let i = 0; i < count; i += 1) {
-    const x = startX + i * spacing;
-    parts.push(`M ${x} ${centerY - halfH} V ${centerY + halfH}`);
+    const x = formatSvgNumber(startX + i * spacing);
+    parts.push(`M ${x} ${topY} V ${botY}`);
   }
   return strokedPathWithHalo(parts.join(' '), tokens, strokeW);
 }
@@ -219,12 +222,14 @@ function renderCrosses(
   strokeW: number,
 ): readonly SvgElementNode[] {
   const startX = BASE_CENTER_X - ((count - 1) * spacing) / 2;
+  const topY = formatSvgNumber(centerY - halfH);
+  const botY = formatSvgNumber(centerY + halfH);
   const parts: string[] = [];
   for (let i = 0; i < count; i += 1) {
-    const x = startX + i * spacing;
-    parts.push(
-      `M ${x - halfW} ${centerY - halfH} L ${x + halfW} ${centerY + halfH} M ${x + halfW} ${centerY - halfH} L ${x - halfW} ${centerY + halfH}`,
-    );
+    const cx = startX + i * spacing;
+    const x1 = formatSvgNumber(cx - halfW);
+    const x2 = formatSvgNumber(cx + halfW);
+    parts.push(`M ${x1} ${topY} L ${x2} ${botY} M ${x2} ${topY} L ${x1} ${botY}`);
   }
   return strokedPathWithHalo(parts.join(' '), tokens, strokeW);
 }
@@ -253,7 +258,7 @@ function getUpperAmplifierSpec(code: string): EchelonSpec | undefined {
         render: (cy, tokens, sw) => [
           ...strokedCircleWithHalo(BASE_CENTER_X, cy, 6.5, tokens, sw),
           ...strokedPathWithHalo(
-            `M ${BASE_CENTER_X - 7} ${cy + 7} L ${BASE_CENTER_X + 7} ${cy - 7}`,
+            `M ${formatSvgNumber(BASE_CENTER_X - 7)} ${formatSvgNumber(cy + 7)} L ${formatSvgNumber(BASE_CENTER_X + 7)} ${formatSvgNumber(cy - 7)}`,
             tokens,
             sw,
           ),
@@ -338,7 +343,10 @@ function getUpperAmplifierSpec(code: string): EchelonSpec | undefined {
         render: (cy, tokens, sw) => {
           const left = BASE_CENTER_X - 9;
           const right = BASE_CENTER_X + 9;
-          const d = `M ${left - 6} ${cy} H ${left + 6} M ${left} ${cy - 7} V ${cy + 7} M ${right - 6} ${cy} H ${right + 6} M ${right} ${cy - 7} V ${cy + 7}`;
+          const fcy = formatSvgNumber(cy);
+          const topY = formatSvgNumber(cy - 7);
+          const botY = formatSvgNumber(cy + 7);
+          const d = `M ${left - 6} ${fcy} H ${left + 6} M ${left} ${topY} V ${botY} M ${right - 6} ${fcy} H ${right + 6} M ${right} ${topY} V ${botY}`;
           return strokedPathWithHalo(d, tokens, sw);
         },
       };
@@ -348,7 +356,7 @@ function getUpperAmplifierSpec(code: string): EchelonSpec | undefined {
         height: 14,
         render: (cy, tokens, sw) =>
           strokedPathWithHalo(
-            `M ${BASE_CENTER_X - 16} ${cy + 7} L ${BASE_CENTER_X} ${cy - 7} L ${BASE_CENTER_X + 16} ${cy + 7}`,
+            `M ${BASE_CENTER_X - 16} ${formatSvgNumber(cy + 7)} L ${BASE_CENTER_X} ${formatSvgNumber(cy - 7)} L ${BASE_CENTER_X + 16} ${formatSvgNumber(cy + 7)}`,
             tokens,
             sw,
           ),
@@ -582,8 +590,12 @@ export function composeExteriorFeatures(
     const y1 = frame.frameBBox.minY - pad;
     const x2 = frame.frameBBox.maxX + pad;
     const y2 = frame.frameBBox.maxY + pad;
+    const fx1 = formatSvgNumber(x1);
+    const fy1 = formatSvgNumber(y1);
+    const fx2 = formatSvgNumber(x2);
+    const fy2 = formatSvgNumber(y2);
     const crossNodes = strokedPathWithHalo(
-      `M ${x1} ${y1} L ${x2} ${y2} M ${x2} ${y1} L ${x1} ${y2}`,
+      `M ${fx1} ${fy1} L ${fx2} ${fy2} M ${fx2} ${fy1} L ${fx1} ${fy2}`,
       tokens,
       ampStroke,
       { 'data-layer': 'status-destroyed-cross' },
@@ -655,7 +667,7 @@ export function composeExteriorFeatures(
     const leftX = BASE_CENTER_X - bracketWidth / 2;
     const rightX = BASE_CENTER_X + bracketWidth / 2;
 
-    const tfPath = `M ${leftX} ${bracketBottomY} V ${bracketTopY} H ${rightX} V ${bracketBottomY}`;
+    const tfPath = `M ${formatSvgNumber(leftX)} ${formatSvgNumber(bracketBottomY)} V ${formatSvgNumber(bracketTopY)} H ${formatSvgNumber(rightX)} V ${formatSvgNumber(bracketBottomY)}`;
     const tfNodes = [
       ...strokedPathWithHalo(tfPath, tokens, ampStroke, { 'data-layer': 'task-force-bracket' }),
     ];
@@ -710,29 +722,30 @@ export function composeExteriorFeatures(
 
   // 5. Feint / Dummy dashed inverted-V chevron (`isFeintDummy`), guaranteed clear of Task Force & Echelon.
   if (parsed.isFeintDummy) {
-    let leftX = frame.feintLeftX;
-    let rightX = frame.feintRightX;
-    const baseY = frame.feintBaseY;
-    let apexY = Math.min(topCursorY, baseY) - 30;
+    const chevronHeight = 30;
+    let leftX: number;
+    let rightX: number;
+    let baseY: number;
+    let apexY: number;
 
     if (upperClearance !== undefined) {
-      // Ensure chevron base spans wider than any enclosed Task Force bracket or wide Echelon mark.
-      if (upperClearance.minX <= leftX + 8) {
-        leftX = upperClearance.minX - 12;
-      }
-      if (upperClearance.maxX >= rightX - 8) {
-        rightX = upperClearance.maxX + 12;
-      }
-      const halfSpan = Math.max(1, BASE_CENTER_X - leftX);
-      const clearLeftFraction = Math.max(
-        0.25,
-        Math.min(0.85, (upperClearance.minX - leftX) / halfSpan),
-      );
-      const requiredApexY = baseY + (upperClearance.minY - 10 - baseY) / clearLeftFraction;
-      apexY = Math.min(apexY, requiredApexY, upperClearance.minY - 18);
+      // Seat the chevron cleanly above any Task Force bracket, Echelon, or Installation bar
+      // so the arms never slice through upper features and vertical height stays tightly bounded.
+      const frameHalfSpan = (frame.feintRightX - frame.feintLeftX) / 2;
+      const upperHalfSpan = (upperClearance.maxX - upperClearance.minX) / 2;
+      const halfSpan = Math.max(upperHalfSpan, Math.min(56, frameHalfSpan));
+      leftX = BASE_CENTER_X - halfSpan;
+      rightX = BASE_CENTER_X + halfSpan;
+      baseY = upperClearance.minY - 4;
+      apexY = baseY - chevronHeight;
+    } else {
+      leftX = frame.feintLeftX;
+      rightX = frame.feintRightX;
+      baseY = frame.feintBaseY;
+      apexY = Math.min(topCursorY, baseY) - chevronHeight;
     }
 
-    const feintPath = `M ${leftX} ${baseY} L ${BASE_CENTER_X} ${apexY} L ${rightX} ${baseY}`;
+    const feintPath = `M ${formatSvgNumber(leftX)} ${formatSvgNumber(baseY)} L ${formatSvgNumber(BASE_CENTER_X)} ${formatSvgNumber(apexY)} L ${formatSvgNumber(rightX)} ${formatSvgNumber(baseY)}`;
     nodes.push(
       svgGroup(
         { 'data-layer': 'feint-dummy-group' },

@@ -47,37 +47,39 @@ export const BASE_NOMINAL_SIZE = 160 as const;
 
 /**
  * Calibrated interior safe zones for Main Icons and Sector 1/2 Modifiers (Ticket 004 contract).
+ * All three regions stay strictly inside every affiliation frame shape, including angled
+ * Hostile diamond, Air Hostile pointed roof, and Sea Subsurface Hostile V-bottom edges.
  */
 export const FRAME_SAFE_ZONE: FrameSafeZone = {
   mainIcon: {
-    minX: 66,
-    minY: 72,
-    maxX: 134,
-    maxY: 128,
+    minX: 68,
+    minY: 74,
+    maxX: 132,
+    maxY: 126,
     centerX: 100,
     centerY: 100,
-    width: 68,
-    height: 56,
+    width: 64,
+    height: 52,
   },
   modifier1: {
-    minX: 76,
-    minY: 54,
-    maxX: 124,
+    minX: 86,
+    minY: 58,
+    maxX: 114,
     maxY: 70,
     centerX: 100,
-    centerY: 62,
-    width: 48,
-    height: 16,
+    centerY: 64,
+    width: 28,
+    height: 12,
   },
   modifier2: {
-    minX: 76,
+    minX: 86,
     minY: 130,
-    maxX: 124,
-    maxY: 146,
+    maxX: 114,
+    maxY: 142,
     centerX: 100,
-    centerY: 138,
-    width: 48,
-    height: 16,
+    centerY: 136,
+    width: 28,
+    height: 12,
   },
 };
 

@@ -8,18 +8,16 @@ import {
 
 const ALLOWED_TAG_SET = new Set<string>(ALLOWED_SVG_TAGS);
 const SAFE_ATTR_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_.:-]*$/;
-const EVENT_HANDLER_ATTR_RE = /^on/i;
-const FORBIDDEN_ATTR_NAMES = new Set<string>([
+const EVENT_HANDLER_ATTR_RE = /(?:^|:)on/i;
+const XMLNS_PREFIX_ATTR_RE = /^xmlns:/i;
+const FORBIDDEN_LOCAL_ATTR_NAMES = new Set<string>([
   'style',
   'href',
-  'xlink:href',
   'src',
   'srcdoc',
   'action',
   'formaction',
-  'xmlns:xlink',
-  'xmlns:ev',
-  'ev:event',
+  'event',
 ]);
 
 // XML 1.0 forbids NUL and ASCII control chars except TAB (0x09), LF (0x0A), CR (0x0D), plus 0xFFFE/0xFFFF.
@@ -63,7 +61,13 @@ export function assertSafeSvgAttrName(name: string): void {
     throw new RangeError(`Invalid SVG attribute name ${JSON.stringify(name)}.`);
   }
   const lowered = name.toLowerCase();
-  if (EVENT_HANDLER_ATTR_RE.test(lowered) || FORBIDDEN_ATTR_NAMES.has(lowered)) {
+  const colonIndex = lowered.lastIndexOf(':');
+  const localName = colonIndex === -1 ? lowered : lowered.slice(colonIndex + 1);
+  if (
+    EVENT_HANDLER_ATTR_RE.test(lowered) ||
+    XMLNS_PREFIX_ATTR_RE.test(lowered) ||
+    FORBIDDEN_LOCAL_ATTR_NAMES.has(localName)
+  ) {
     throw new RangeError(`Disallowed SVG attribute ${JSON.stringify(name)} for XSS safety.`);
   }
 }

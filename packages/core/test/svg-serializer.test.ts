@@ -95,17 +95,26 @@ describe('SVG AST and XSS-safe serializer', () => {
     }
   });
 
-  it('rejects event-handler attributes, style/href vectors, and invalid XML attribute names', () => {
+  it('rejects event-handler attributes, style/href/xmlns:* vectors, and invalid XML attribute names', () => {
     const blockedAttrs = [
       'onload',
       'ONLOAD',
       'onclick',
       'onmouseover',
       'onerror',
+      'foo:onclick',
+      'xml:onload',
       'style',
       'STYLE',
+      'foo:style',
       'href',
       'xlink:href',
+      'foo:href',
+      'X:HREF',
+      'xmlns:xlink',
+      'xmlns:foo',
+      'xmlns:ev',
+      'ev:event',
       'src',
       'action',
       'formaction',
@@ -120,6 +129,25 @@ describe('SVG AST and XSS-safe serializer', () => {
       const crafted = svgElement('g', { [attr]: 'alert(1)' });
       expect(() => serializeSvg(crafted)).toThrow(RangeError);
     }
+
+    // Explicit javascript: and data: URI injection attempts via href / namespaced *:href / xmlns:*
+    const uriAttackAttrs: ReadonlyArray<readonly [string, string]> = [
+      ['href', 'javascript:alert(1)'],
+      ['href', 'data:text/html,<script>alert(1)</script>'],
+      ['xlink:href', 'javascript:alert(1)'],
+      ['xlink:href', 'data:image/svg+xml,<svg onload=alert(1)>'],
+      ['foo:href', 'javascript:alert(1)'],
+      ['foo:href', 'data:text/html;base64,PHNjcmlwdD4='],
+      ['xmlns:xlink', 'http://www.w3.org/1999/xlink'],
+      ['xmlns:foo', 'http://www.w3.org/1999/xlink'],
+    ];
+
+    for (const [attr, value] of uriAttackAttrs) {
+      expect(() => serializeSvg(svgElement('g', { [attr]: value }))).toThrow(RangeError);
+    }
+
+    // Bare SVG namespace attribute remains allowed
+    expect(() => assertSafeSvgAttrName('xmlns')).not.toThrow();
   });
 
   it('formats numbers safely and rejects non-finite coordinates', () => {
