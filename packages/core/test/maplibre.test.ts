@@ -486,6 +486,32 @@ describe('@mil-std-icons/core/maplibre', () => {
         expect.objectContaining({ width: res2.width, height: res2.height }),
         { pixelRatio: 1, sdf: false },
       );
+
+      // Case 3: map implements getImage() and dimensions changed (e.g. theme halo width change) ->
+      // skips updateImage() to avoid MapLibre emitting an ErrorEvent and uses removeImage + addImage
+      const mapWithDifferentSizeImage: MapLibreMapLike = {
+        hasImage: vi.fn(() => true),
+        getImage: vi.fn(() => ({ data: { width: 12, height: 12 } })),
+        updateImage: vi.fn(),
+        removeImage: vi.fn(),
+        addImage: vi.fn(),
+      };
+
+      const res3 = await addMilStdImage(mapWithDifferentSizeImage, 'unit-4', INFANTRY_SIDC, {
+        overwrite: true,
+        theme: 'high-contrast',
+        pixelRatio: 1,
+        rasterizeImageData,
+      });
+
+      expect(res3.added).toBe(true);
+      expect(mapWithDifferentSizeImage.updateImage).not.toHaveBeenCalled();
+      expect(mapWithDifferentSizeImage.removeImage).toHaveBeenCalledWith('unit-4');
+      expect(mapWithDifferentSizeImage.addImage).toHaveBeenCalledWith(
+        'unit-4',
+        expect.objectContaining({ width: res3.width, height: res3.height }),
+        { pixelRatio: 1, sdf: false },
+      );
     });
 
     it('throws clearly when overwrite: true cannot update or remove, or when map/id is invalid', async () => {

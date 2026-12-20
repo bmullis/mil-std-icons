@@ -1,0 +1,667 @@
+import {
+  buildSidc,
+  type CoreSymbolSet,
+  isCoreSymbolSet,
+  parseSidc,
+  renderSymbol,
+  type SidcAmplifier,
+  type SidcContext,
+  type SidcHqTaskForceDummy,
+  type SidcStandardIdentity,
+  type SidcStatus,
+  type ThemeMode,
+  type ThemeName,
+  validateSidc,
+} from '@mil-std-icons/core';
+import { cotToSidc, parseCotType, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
+import { CotSymbol, TacSymbol } from '@mil-std-icons/react';
+import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import {
+  AMPLIFIER_OPTION_GROUPS,
+  CONTEXT_OPTIONS,
+  COT_QUICK_EXAMPLES,
+  coreRegistry,
+  type DisplaySurface,
+  getEntitiesForSet,
+  HQ_TF_DUMMY_OPTIONS,
+  STANDARD_IDENTITY_OPTIONS,
+  STATUS_OPTIONS,
+  SYMBOL_SET_OPTIONS,
+} from '../catalog-data.js';
+
+export type ComposerInputMode = 'sidc' | 'cot';
+
+export interface ComposerState {
+  readonly mode: ComposerInputMode;
+  readonly rawSidc: string;
+  readonly cotType: string;
+}
+
+export interface SymbolComposerProps {
+  readonly theme: ThemeName;
+  readonly themeMode: ThemeMode;
+  readonly surface: DisplaySurface;
+  readonly value: ComposerState;
+  readonly onChange: (next: ComposerState) => void;
+}
+
+interface StructuredFields {
+  readonly context: SidcContext;
+  readonly standardIdentity: SidcStandardIdentity;
+  readonly symbolSet: CoreSymbolSet;
+  readonly status: SidcStatus;
+  readonly hqTaskForceDummy: SidcHqTaskForceDummy;
+  readonly amplifier: SidcAmplifier;
+  readonly entityCode: string;
+  readonly modifier1: string;
+  readonly modifier2: string;
+}
+
+const DEFAULT_FIELDS: StructuredFields = {
+  context: '0',
+  standardIdentity: '3',
+  symbolSet: '10',
+  status: '0',
+  hqTaskForceDummy: '0',
+  amplifier: '00',
+  entityCode: '121100',
+  modifier1: '00',
+  modifier2: '00',
+};
+
+function extractFields(sidc: string): StructuredFields {
+  const parsed = parseSidc(sidc);
+  if (!parsed.ok) {
+    return DEFAULT_FIELDS;
+  }
+  const v = parsed.value;
+  return {
+    context: v.context,
+    standardIdentity: v.standardIdentity,
+    symbolSet: isCoreSymbolSet(v.symbolSet) ? v.symbolSet : '10',
+    status: v.status,
+    hqTaskForceDummy: v.hqTaskForceDummy,
+    amplifier: v.amplifier,
+    entityCode: v.entityCode,
+    modifier1: v.modifier1,
+    modifier2: v.modifier2,
+  };
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below for restricted contexts
+    }
+  }
+  if (typeof document === 'undefined') {
+    return false;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return copied;
+}
+
+export function SymbolComposer({
+  theme,
+  themeMode,
+  surface,
+  value,
+  onChange,
+}: SymbolComposerProps): ReactElement {
+  const [copyFeedback, setCopyFeedback] = useState<string>('');
+  const [lastValidFields, setLastValidFields] = useState<StructuredFields>(() =>
+    extractFields(value.rawSidc),
+  );
+
+  useEffect(() => {
+    const parsed = parseSidc(value.rawSidc);
+    if (parsed.ok) {
+      setLastValidFields(extractFields(value.rawSidc));
+    }
+  }, [value.rawSidc]);
+
+  const fields = useMemo(() => {
+    const parsed = parseSidc(value.rawSidc);
+    return parsed.ok ? extractFields(value.rawSidc) : lastValidFields;
+  }, [value.rawSidc, lastValidFields]);
+
+  const curatedEntities = useMemo(() => getEntitiesForSet(fields.symbolSet), [fields.symbolSet]);
+
+  const isCuratedEntity = curatedEntities.some((entity) => entity.code === fields.entityCode);
+
+  const updateField = (patch: Partial<StructuredFields>): void => {
+    const nextFields: StructuredFields = { ...fields, ...patch };
+    const nextSidc = buildSidc({
+      context: nextFields.context,
+      standardIdentity: nextFields.standardIdentity,
+      symbolSet: nextFields.symbolSet,
+      status: nextFields.status,
+      hqTaskForceDummy: nextFields.hqTaskForceDummy,
+      amplifier: nextFields.amplifier,
+      entityCode: nextFields.entityCode,
+      modifier1: nextFields.modifier1,
+      modifier2: nextFields.modifier2,
+    });
+    const canonicalCot = sidcToCot(nextSidc);
+    onChange({
+      mode: 'sidc',
+      rawSidc: nextSidc,
+      cotType: canonicalCot.ok ? canonicalCot.cotType : value.cotType,
+    });
+  };
+
+  const handleSymbolSetChange = (nextSet: CoreSymbolSet): void => {
+    const nextEntities = getEntitiesForSet(nextSet);
+    const firstCode = nextEntities[0]?.code ?? '000000';
+    updateField({ symbolSet: nextSet, entityCode: firstCode });
+  };
+
+  const handleCustomEntityChange = (rawEntity: string): void => {
+    const digitsOnly = rawEntity.replace(/[^0-9]/g, '').slice(0, 6);
+    if (digitsOnly.length === 6) {
+      updateField({ entityCode: digitsOnly });
+    } else {
+      // Reflect partial custom entity directly in raw SIDC so validation feedback updates live
+      const prefix = value.rawSidc.length >= 10 ? value.rawSidc.slice(0, 10) : '1003100000';
+      const suffix = value.rawSidc.length >= 20 ? value.rawSidc.slice(16, 20) : '0000';
+      onChange({
+        mode: 'sidc',
+        rawSidc: `${prefix}${digitsOnly}${suffix}`,
+        cotType: value.cotType,
+      });
+    }
+  };
+
+  const sidcValidation = useMemo(() => validateSidc(value.rawSidc), [value.rawSidc]);
+  const cotParse = useMemo(() => parseCotType(value.cotType), [value.cotType]);
+
+  const renderedPreview = useMemo(() => {
+    if (value.mode === 'sidc') {
+      if (!sidcValidation.valid) {
+        return {
+          ok: false as const,
+          fallback: true,
+          ariaLabel: 'Invalid SIDC input — fix validation errors to render symbol',
+          svg: '',
+          canonicalSidc: undefined as string | undefined,
+          canonicalCot: undefined as string | undefined,
+          dimensions: undefined as { width: number; height: number; viewBox: string } | undefined,
+          diagnostics: sidcValidation.errors.map((err) => `${err.field}: ${err.message}`),
+        };
+      }
+      const result = renderSymbol(value.rawSidc, {
+        size: 112,
+        theme,
+        themeMode,
+        registry: coreRegistry,
+      });
+      const cotRes = sidcToCot(result.parsed.raw);
+      return {
+        ok: true as const,
+        fallback: result.fallback,
+        ariaLabel: result.ariaLabel,
+        svg: result.svg,
+        canonicalSidc: result.parsed.raw,
+        canonicalCot: cotRes.ok ? cotRes.cotType : undefined,
+        dimensions: {
+          width: result.width,
+          height: result.height,
+          viewBox: `${result.viewBox.minX} ${result.viewBox.minY} ${result.viewBox.width} ${result.viewBox.height}`,
+        },
+        diagnostics: [] as string[],
+      };
+    }
+
+    const result = renderCotSymbol(value.cotType, {
+      size: 112,
+      theme,
+      themeMode,
+      registry: coreRegistry,
+    });
+    const diagnostics: string[] = [];
+    if (!cotParse.ok) {
+      diagnostics.push(cotParse.reason);
+    } else if (cotParse.value.kind === 'atom') {
+      const bridge = cotToSidc(value.cotType);
+      if (!bridge.ok) {
+        diagnostics.push(bridge.reason);
+      }
+    }
+    return {
+      ok: cotParse.ok,
+      fallback: result.fallback,
+      ariaLabel: result.ariaLabel,
+      svg: result.svg,
+      canonicalSidc: result.sidc,
+      canonicalCot: result.parsedCot?.normalized ?? value.cotType,
+      dimensions: {
+        width: result.width,
+        height: result.height,
+        viewBox: `${result.viewBox.minX} ${result.viewBox.minY} ${result.viewBox.width} ${result.viewBox.height}`,
+      },
+      diagnostics,
+    };
+  }, [value.mode, value.rawSidc, value.cotType, sidcValidation, cotParse, theme, themeMode]);
+
+  const handleCopy = async (kind: 'sidc' | 'svg'): Promise<void> => {
+    const payload = kind === 'sidc' ? renderedPreview.canonicalSidc : renderedPreview.svg;
+    if (!payload) {
+      setCopyFeedback(kind === 'sidc' ? 'No valid SIDC to copy.' : 'No rendered SVG to copy.');
+      return;
+    }
+    const ok = await copyTextToClipboard(payload);
+    setCopyFeedback(
+      ok
+        ? kind === 'sidc'
+          ? `Copied SIDC ${payload}`
+          : `Copied SVG (${payload.length} chars)`
+        : 'Clipboard unavailable in this environment.',
+    );
+  };
+
+  return (
+    <section id="composer" className="panel" aria-labelledby="composer-heading">
+      <div className="panel-header">
+        <div>
+          <h2 id="composer-heading">Interactive SIDC &amp; CoT Composer</h2>
+          <p className="panel-subtitle">
+            Compose MIL-STD-2525D/E &amp; APP-6D/E 20-digit SIDCs or inspect Cursor on Target (CoT
+            Type) inputs with live validation, ARIA labels, and fallback detection.
+          </p>
+        </div>
+
+        <fieldset className="segmented" aria-label="Composer source mode">
+          <button
+            type="button"
+            className={`seg-btn${value.mode === 'sidc' ? ' seg-btn--active' : ''}`}
+            aria-pressed={value.mode === 'sidc'}
+            data-testid="composer-mode-sidc"
+            onClick={() => onChange({ ...value, mode: 'sidc' })}
+          >
+            SIDC Mode
+          </button>
+          <button
+            type="button"
+            className={`seg-btn${value.mode === 'cot' ? ' seg-btn--active' : ''}`}
+            aria-pressed={value.mode === 'cot'}
+            data-testid="composer-mode-cot"
+            onClick={() => onChange({ ...value, mode: 'cot' })}
+          >
+            CoT Mode
+          </button>
+        </fieldset>
+      </div>
+
+      <div className="composer-layout">
+        <div className="composer-controls">
+          <div className="composer-grid">
+            <div className="control-field">
+              <label htmlFor="composer-context">Context</label>
+              <select
+                id="composer-context"
+                data-testid="composer-context"
+                value={fields.context}
+                onChange={(event) => updateField({ context: event.target.value as SidcContext })}
+              >
+                {CONTEXT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-identity">Standard Identity</label>
+              <select
+                id="composer-identity"
+                data-testid="composer-identity"
+                value={fields.standardIdentity}
+                onChange={(event) =>
+                  updateField({ standardIdentity: event.target.value as SidcStandardIdentity })
+                }
+              >
+                {STANDARD_IDENTITY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-symbol-set">Symbol Set</label>
+              <select
+                id="composer-symbol-set"
+                data-testid="composer-symbol-set"
+                value={fields.symbolSet}
+                onChange={(event) => handleSymbolSetChange(event.target.value as CoreSymbolSet)}
+              >
+                {SYMBOL_SET_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-status">Status</label>
+              <select
+                id="composer-status"
+                data-testid="composer-status"
+                value={fields.status}
+                onChange={(event) => updateField({ status: event.target.value as SidcStatus })}
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-hq">HQ / Task Force / Dummy</label>
+              <select
+                id="composer-hq"
+                data-testid="composer-hq"
+                value={fields.hqTaskForceDummy}
+                onChange={(event) =>
+                  updateField({
+                    hqTaskForceDummy: event.target.value as SidcHqTaskForceDummy,
+                  })
+                }
+              >
+                {HQ_TF_DUMMY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-amplifier">Amplifier</label>
+              <select
+                id="composer-amplifier"
+                data-testid="composer-amplifier"
+                value={fields.amplifier}
+                onChange={(event) =>
+                  updateField({ amplifier: event.target.value as SidcAmplifier })
+                }
+              >
+                {AMPLIFIER_OPTION_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-entity-select">Entity Code (Curated)</label>
+              <select
+                id="composer-entity-select"
+                data-testid="composer-entity-select"
+                value={isCuratedEntity ? fields.entityCode : '__custom__'}
+                onChange={(event) => {
+                  if (event.target.value !== '__custom__') {
+                    updateField({ entityCode: event.target.value });
+                  }
+                }}
+              >
+                {!isCuratedEntity ? (
+                  <option value="__custom__">Custom ({fields.entityCode})</option>
+                ) : null}
+                {curatedEntities.map((entity) => (
+                  <option key={entity.code} value={entity.code}>
+                    {entity.code} — {entity.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-entity-custom">Entity Code (Custom 6-digit)</label>
+              <input
+                id="composer-entity-custom"
+                data-testid="composer-entity-custom"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={fields.entityCode}
+                onChange={(event) => handleCustomEntityChange(event.target.value)}
+                placeholder="e.g. 999999 for fallback"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+
+          <div className="composer-raw-inputs">
+            <div className="control-field">
+              <label htmlFor="composer-raw-sidc">Raw 20-digit SIDC</label>
+              <input
+                id="composer-raw-sidc"
+                data-testid="composer-raw-sidc"
+                type="text"
+                className="mono-input"
+                value={value.rawSidc}
+                aria-invalid={value.mode === 'sidc' && !sidcValidation.valid ? true : undefined}
+                aria-describedby="composer-validation-panel"
+                onChange={(event) => {
+                  const nextSidc = event.target.value.trim();
+                  const cotRes = sidcToCot(nextSidc);
+                  onChange({
+                    mode: 'sidc',
+                    rawSidc: nextSidc,
+                    cotType: cotRes.ok ? cotRes.cotType : value.cotType,
+                  });
+                }}
+                placeholder="10031000001211000000"
+                autoComplete="off"
+              />
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-cot-input">CoT Type Input</label>
+              <input
+                id="composer-cot-input"
+                data-testid="composer-cot-input"
+                type="text"
+                className="mono-input"
+                value={value.cotType}
+                aria-invalid={value.mode === 'cot' && !cotParse.ok ? true : undefined}
+                aria-describedby="composer-validation-panel"
+                onChange={(event) => {
+                  const nextCot = event.target.value.trim();
+                  const bridge = cotToSidc(nextCot);
+                  onChange({
+                    mode: 'cot',
+                    cotType: nextCot,
+                    rawSidc: bridge.ok ? bridge.sidc : value.rawSidc,
+                  });
+                }}
+                placeholder="a-h-A-M-F-Q or b-a-o-tbl"
+                autoComplete="off"
+              />
+            </div>
+
+            <fieldset className="cot-presets" aria-label="CoT quick examples">
+              {COT_QUICK_EXAMPLES.map((example) => (
+                <button
+                  key={example.code}
+                  type="button"
+                  className="chip-btn"
+                  data-testid={`cot-preset-${example.code}`}
+                  onClick={() => {
+                    const bridge = cotToSidc(example.code);
+                    onChange({
+                      mode: 'cot',
+                      cotType: example.code,
+                      rawSidc: bridge.ok ? bridge.sidc : value.rawSidc,
+                    });
+                  }}
+                >
+                  <code>{example.code}</code>
+                  <span>{example.label}</span>
+                </button>
+              ))}
+            </fieldset>
+          </div>
+
+          <div
+            id="composer-validation-panel"
+            className={`validation-box${renderedPreview.ok ? ' validation-box--ok' : ' validation-box--error'}`}
+            data-testid="composer-validation"
+            data-valid={String(renderedPreview.ok)}
+            role={renderedPreview.ok ? 'status' : 'alert'}
+          >
+            <strong>
+              {renderedPreview.ok
+                ? value.mode === 'sidc'
+                  ? 'Valid 20-digit SIDC'
+                  : `Valid CoT Type (${cotParse.ok ? cotParse.value.kind : 'unknown'})`
+                : value.mode === 'sidc'
+                  ? 'Invalid SIDC'
+                  : 'Invalid CoT Type'}
+            </strong>
+            {renderedPreview.diagnostics.length > 0 ? (
+              <ul>
+                {renderedPreview.diagnostics.map((msg) => (
+                  <li key={msg}>{msg}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>
+                {renderedPreview.fallback
+                  ? 'Graceful Fallback Symbol active — frame, status, and amplifiers render accurately without a curated Main Icon.'
+                  : 'Matched curated symbol graphic in Core Tactical Pack.'}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="composer-preview" data-testid="composer-preview">
+          <div className="preview-stage" data-surface={surface} data-testid="composer-stage">
+            {value.mode === 'sidc' ? (
+              sidcValidation.valid ? (
+                <TacSymbol
+                  sidc={value.rawSidc}
+                  size={112}
+                  theme={theme}
+                  themeMode={themeMode}
+                  registry={coreRegistry}
+                />
+              ) : (
+                <div className="preview-invalid" data-testid="composer-invalid-placeholder">
+                  <span>Malformed SIDC</span>
+                  <small>Enter a valid 20-digit MIL-STD-2525D/E code</small>
+                </div>
+              )
+            ) : (
+              <CotSymbol
+                cotType={value.cotType}
+                size={112}
+                theme={theme}
+                themeMode={themeMode}
+                registry={coreRegistry}
+              />
+            )}
+          </div>
+
+          <div className="preview-badges">
+            <span className="status-badge">
+              Source: <strong>{value.mode === 'sidc' ? 'SIDC' : 'CoT Type'}</strong>
+            </span>
+            <span
+              className={`status-badge${renderedPreview.fallback ? ' status-badge--warn' : ' status-badge--ok'}`}
+              data-testid="composer-fallback-badge"
+              data-fallback={String(renderedPreview.fallback)}
+            >
+              {renderedPreview.fallback ? 'Fallback' : 'Curated'}
+            </span>
+            {renderedPreview.dimensions ? (
+              <span className="status-badge">
+                {renderedPreview.dimensions.width}×{renderedPreview.dimensions.height}px
+              </span>
+            ) : null}
+          </div>
+
+          <dl className="preview-details">
+            <div>
+              <dt>ARIA Label</dt>
+              <dd data-testid="composer-aria-label">{renderedPreview.ariaLabel}</dd>
+            </div>
+            <div>
+              <dt>SIDC</dt>
+              <dd>
+                <code data-testid="composer-resolved-sidc">
+                  {renderedPreview.canonicalSidc ?? '— (Non-atom CoT Marker)'}
+                </code>
+              </dd>
+            </div>
+            <div>
+              <dt>CoT Type</dt>
+              <dd>
+                <code data-testid="composer-resolved-cot">
+                  {renderedPreview.canonicalCot ?? '—'}
+                </code>
+              </dd>
+            </div>
+          </dl>
+
+          <div className="preview-actions">
+            <button
+              type="button"
+              className="btn-primary"
+              data-testid="copy-sidc-btn"
+              onClick={() => void handleCopy('sidc')}
+            >
+              Copy SIDC
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              data-testid="copy-svg-btn"
+              onClick={() => void handleCopy('svg')}
+            >
+              Copy SVG
+            </button>
+            <span className="copy-feedback" data-testid="copy-status" aria-live="polite">
+              {copyFeedback}
+            </span>
+          </div>
+
+          <details className="svg-inspector">
+            <summary>Inspect serialized SVG ({renderedPreview.svg.length} chars)</summary>
+            <pre data-testid="composer-svg-output">
+              <code>{renderedPreview.svg || 'No valid SVG rendered.'}</code>
+            </pre>
+          </details>
+        </div>
+      </div>
+    </section>
+  );
+}

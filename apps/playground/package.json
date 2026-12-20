@@ -13,6 +13,7 @@
   "dependencies": {
     "@mil-std-icons/core": "workspace:*",
     "@mil-std-icons/react": "workspace:*",
+    "maplibre-gl": "^6.23.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
