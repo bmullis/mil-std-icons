@@ -1,5 +1,6 @@
 import {
   assertSafeSvgAttrName,
+  assertSafeSvgAttrValue,
   assertSafeSvgTag,
   type SvgAttributes,
   type SvgChildNode,
@@ -87,6 +88,9 @@ function convertAstAttributes(attrs: SvgAttributes | undefined): Record<string, 
       continue;
     }
     assertSafeSvgAttrName(name);
+    if (typeof value === 'string') {
+      assertSafeSvgAttrValue(name, value);
+    }
     const reactProp = mapSvgAttrToReactProp(name);
     result[reactProp] = value;
   }

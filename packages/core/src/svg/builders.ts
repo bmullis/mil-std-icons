@@ -57,6 +57,20 @@ export function svgGroup(
   return svgElement('g', attrs, children);
 }
 
+/** Creates an immutable `<defs>` container element node. */
+export function svgDefs(children: readonly SvgChildNode[]): SvgElementNode {
+  return svgElement('defs', undefined, children);
+}
+
+/** Creates an immutable `<clipPath>` element node with a safe fragment `id`. */
+export function svgClipPath(
+  id: string,
+  children: readonly SvgChildNode[],
+  attrs?: SvgAttributes,
+): SvgElementNode {
+  return svgElement('clipPath', { id, ...attrs }, children);
+}
+
 /** Creates an immutable `<path>` element node. */
 export function svgPath(d: string, attrs?: SvgAttributes): SvgElementNode {
   return svgElement('path', { d, ...attrs });

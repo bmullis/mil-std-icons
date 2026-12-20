@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_SVG_TAGS,
   assertSafeSvgAttrName,
+  assertSafeSvgAttrValue,
   assertSafeSvgTag,
   escapeXmlAttr,
   escapeXmlText,
@@ -9,8 +10,11 @@ import {
   type SvgElementNode,
   serializeSvg,
   svgCircle,
+  svgClipPath,
+  svgDefs,
   svgDocument,
   svgElement,
+  svgGroup,
   svgPath,
   svgText,
   svgTitle,
@@ -164,5 +168,60 @@ describe('SVG AST and XSS-safe serializer', () => {
     expect(() => serializeSvg({ kind: 'unknown' } as unknown as SvgElementNode)).toThrow(
       RangeError,
     );
+  });
+
+  it('serializes safe <defs>/<clipPath> and local fragment clip-path="url(#...)" while rejecting external/script url() vectors', () => {
+    const clippedDoc = svgDocument(
+      {
+        xmlns: 'http://www.w3.org/2000/svg',
+        viewBox: '0 0 200 200',
+      },
+      [
+        svgDefs([
+          svgClipPath('msi-fc-land-unit-friend-1234abcd', [svgPath('M 28 52 H 172 V 148 H 28 Z')]),
+        ]),
+        svgGroup({ 'clip-path': 'url(#msi-fc-land-unit-friend-1234abcd)' }, [
+          svgPath('M 28 100 H 172', { stroke: '#000000' }),
+        ]),
+        svgGroup({ 'clip-path': 'none' }, [svgCircle(100, 100, 5)]),
+      ],
+    );
+
+    const xml = serializeSvg(clippedDoc);
+    expect(xml).toContain(
+      '<defs><clipPath id="msi-fc-land-unit-friend-1234abcd"><path d="M 28 52 H 172 V 148 H 28 Z"/></clipPath></defs>',
+    );
+    expect(xml).toContain('clip-path="url(#msi-fc-land-unit-friend-1234abcd)"');
+    expect(xml).toContain('clip-path="none"');
+
+    const unsafeClipValues = [
+      'url(https://evil.test/clip.svg#c)',
+      'url(http://evil.test/#x)',
+      'url(//evil.test/#x)',
+      'url(javascript:alert(1))',
+      'url(JAVASCRIPT:alert(1))',
+      'url(data:image/svg+xml,<svg/>)',
+      'url("#msi-clip")',
+      "url('#msi-clip')",
+      'url(#bad id)',
+      'url(#123-starts-with-digit)',
+      'url(#a) url(https://evil.test/#b)',
+      'javascript:alert(1)',
+      'path("M 0 0")',
+    ];
+
+    for (const bad of unsafeClipValues) {
+      expect(() => assertSafeSvgAttrValue('clip-path', bad)).toThrow(RangeError);
+      expect(() => serializeSvg(svgGroup({ 'clip-path': bad }, []))).toThrow(RangeError);
+      expect(() => serializeSvg(svgGroup({ mask: bad }, []))).toThrow(RangeError);
+    }
+
+    // External url(...) vectors on fill/stroke are also blocked
+    expect(() =>
+      serializeSvg(svgPath('M 0 0 H 10', { fill: 'url(https://evil.test/#g)' })),
+    ).toThrow(RangeError);
+    expect(() =>
+      serializeSvg(svgPath('M 0 0 H 10', { stroke: 'url(javascript:alert(1))' })),
+    ).toThrow(RangeError);
   });
 });

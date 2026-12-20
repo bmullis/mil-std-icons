@@ -1,6 +1,8 @@
 export {
   formatSvgNumber,
   svgCircle,
+  svgClipPath,
+  svgDefs,
   svgDocument,
   svgElement,
   svgGroup,
@@ -15,6 +17,7 @@ export {
 } from './builders.js';
 export {
   assertSafeSvgAttrName,
+  assertSafeSvgAttrValue,
   assertSafeSvgTag,
   escapeXmlAttr,
   escapeXmlText,

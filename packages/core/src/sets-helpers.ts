@@ -1,14 +1,39 @@
 import type {
   EntityIconDefinition,
   IconGraphic,
+  IconLayout,
+  IconRenderContext,
   ModifierIconDefinition,
 } from './registry/types.js';
-import { svgTextElement } from './svg/builders.js';
+import { BASE_CENTER_X, BASE_CENTER_Y } from './renderer/geometry.js';
+import { formatSvgNumber, svgLine, svgPath, svgTextElement } from './svg/builders.js';
 import type { SvgAttributes, SvgElementNode } from './svg/types.js';
 import type { ResolvedThemeTokens } from './themes/types.js';
 
 function roundStroke(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function roundCoord(value: number): number {
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function resolveFullFrameStroke(tokens: ResolvedThemeTokens, strokeWidth?: number): SvgAttributes {
+  if (strokeWidth !== undefined) {
+    if (typeof strokeWidth !== 'number' || !Number.isFinite(strokeWidth) || strokeWidth <= 0) {
+      throw new RangeError(
+        `Invalid strokeWidth ${String(strokeWidth)}: expected a finite number > 0.`,
+      );
+    }
+  }
+  return {
+    fill: 'none',
+    stroke: tokens.iconColor,
+    'stroke-width': roundStroke(strokeWidth ?? tokens.strokeWidth * 0.78),
+    'stroke-linecap': 'butt',
+    'stroke-linejoin': 'round',
+  };
 }
 
 /** Standard interior stroke attributes scaled from the active theme's base `strokeWidth`. */
@@ -106,9 +131,196 @@ export function mod2Text(
   });
 }
 
+/** Direction for a full-frame diagonal stroke (`sw-ne` = `/`, `nw-se` = `\`). */
+export type FullFrameDiagonalDirection = 'sw-ne' | 'nw-se';
+
+/**
+ * Full-frame crossed bandoliers (`X`, e.g., Infantry) spanning `nw ↔ se` and `ne ↔ sw`
+ * on the active Frame's analytical inner contour.
+ */
+export function fullFrameCross(
+  ctx: IconRenderContext,
+  strokeWidth?: number,
+): readonly SvgElementNode[] {
+  const { nw, ne, se, sw } = ctx.contour;
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return [
+    svgLine(roundCoord(nw.x), roundCoord(nw.y), roundCoord(se.x), roundCoord(se.y), stroke),
+    svgLine(roundCoord(ne.x), roundCoord(ne.y), roundCoord(sw.x), roundCoord(sw.y), stroke),
+  ];
+}
+
+/**
+ * Full-frame diagonal slash (`/` by default for Reconnaissance, or `\`) spanning
+ * `sw ↔ ne` (or `nw ↔ se`) on the active Frame's analytical inner contour.
+ */
+export function fullFrameDiagonal(
+  ctx: IconRenderContext,
+  direction: FullFrameDiagonalDirection = 'sw-ne',
+  strokeWidth?: number,
+): SvgElementNode {
+  const { nw, ne, se, sw } = ctx.contour;
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const start = direction === 'sw-ne' ? sw : nw;
+  const end = direction === 'sw-ne' ? ne : se;
+  return svgLine(
+    roundCoord(start.x),
+    roundCoord(start.y),
+    roundCoord(end.x),
+    roundCoord(end.y),
+    stroke,
+  );
+}
+
+/**
+ * Full-frame horizontal bar (e.g., Supply or Medical cross horizontal arm) spanning the exact
+ * analytical `xSpan(y)` chord across the active Frame contour.
+ */
+export function fullFrameHorizontalBar(
+  ctx: IconRenderContext,
+  y: number = BASE_CENTER_Y,
+  strokeWidth?: number,
+): SvgElementNode {
+  const span = ctx.contour.xSpan(y);
+  if (span === null) {
+    throw new RangeError(
+      `Vertical coordinate y=${String(y)} lies outside the active frame contour (${ctx.frame.dimension}/${ctx.frame.shapeIdentity}).`,
+    );
+  }
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return svgLine(roundCoord(span[0]), roundCoord(y), roundCoord(span[1]), roundCoord(y), stroke);
+}
+
+/**
+ * Full-frame vertical bar (e.g., Motorized Infantry centerline or Medical cross vertical arm)
+ * spanning the exact analytical `ySpan(x)` chord across the active Frame contour.
+ */
+export function fullFrameVerticalBar(
+  ctx: IconRenderContext,
+  x: number = BASE_CENTER_X,
+  strokeWidth?: number,
+): SvgElementNode {
+  const span = ctx.contour.ySpan(x);
+  if (span === null) {
+    throw new RangeError(
+      `Horizontal coordinate x=${String(x)} lies outside the active frame contour (${ctx.frame.dimension}/${ctx.frame.shapeIdentity}).`,
+    );
+  }
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return svgLine(roundCoord(x), roundCoord(span[0]), roundCoord(x), roundCoord(span[1]), stroke);
+}
+
+/**
+ * Full-frame inverted-V chevron (`^`, e.g., Anti-Tank) spanning `sw → (100, apexY) → se`
+ * on the active Frame contour (default `apexY = contour.top.y`).
+ */
+export function fullFrameChevron(
+  ctx: IconRenderContext,
+  apexY: number = ctx.contour.top.y,
+  strokeWidth?: number,
+): SvgElementNode {
+  if (typeof apexY !== 'number' || !Number.isFinite(apexY)) {
+    throw new RangeError(`Invalid apexY ${String(apexY)}: expected a finite number.`);
+  }
+  const { sw, se } = ctx.contour;
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return svgPath(
+    `M ${formatSvgNumber(sw.x)} ${formatSvgNumber(sw.y)} L ${formatSvgNumber(BASE_CENTER_X)} ${formatSvgNumber(apexY)} L ${formatSvgNumber(se.x)} ${formatSvgNumber(se.y)}`,
+    stroke,
+  );
+}
+
+/**
+ * Full-frame lower dome (e.g., Air Defense) anchored at `sw` and `se` on the lower Frame contour
+ * and arching cleanly through `(100, topY)` (default `topY = 94`).
+ */
+export function fullFrameBottomDome(
+  ctx: IconRenderContext,
+  topY = 94,
+  strokeWidth?: number,
+): SvgElementNode {
+  if (typeof topY !== 'number' || !Number.isFinite(topY)) {
+    throw new RangeError(`Invalid topY ${String(topY)}: expected a finite number.`);
+  }
+  const { sw, se } = ctx.contour;
+  const baseY = (sw.y + se.y) * 0.5;
+  const rx = Math.max(1, (se.x - sw.x) * 0.5);
+  const ry = Math.max(4, baseY - topY);
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return svgPath(
+    `M ${formatSvgNumber(sw.x)} ${formatSvgNumber(baseY)} A ${formatSvgNumber(rx)} ${formatSvgNumber(ry)} 0 0 1 ${formatSvgNumber(se.x)} ${formatSvgNumber(baseY)}`,
+    stroke,
+  );
+}
+
+/**
+ * Full-frame horizontal sinusoidal wave (e.g., Amphibious) spanning `xSpan(y)` cleanly edge-to-edge
+ * with `cycles` full oscillations (default `2`, passing through `(100, y)`) and peak excursion `amplitude` (default `7`).
+ */
+export function fullFrameWave(
+  ctx: IconRenderContext,
+  y: number = BASE_CENTER_Y,
+  amplitude = 7,
+  cycles = 2,
+  strokeWidth?: number,
+): SvgElementNode {
+  if (typeof amplitude !== 'number' || !Number.isFinite(amplitude) || amplitude < 0) {
+    throw new RangeError(`Invalid amplitude ${String(amplitude)}: expected a finite number >= 0.`);
+  }
+  if (typeof cycles !== 'number' || !Number.isFinite(cycles) || cycles <= 0) {
+    throw new RangeError(`Invalid cycles ${String(cycles)}: expected a finite number > 0.`);
+  }
+  const span = ctx.contour.xSpan(y);
+  if (span === null) {
+    throw new RangeError(
+      `Vertical coordinate y=${String(y)} lies outside the active frame contour (${ctx.frame.dimension}/${ctx.frame.shapeIdentity}).`,
+    );
+  }
+
+  const [xMin, xMax] = span;
+  const halfCycles = Math.max(1, Math.round(cycles * 2));
+  const halfW = (xMax - xMin) / halfCycles;
+  // A quadratic Bezier peak equals half of its control point vertical offset.
+  const controlOffset = amplitude * 2;
+  const segments: string[] = [`M ${formatSvgNumber(xMin)} ${formatSvgNumber(y)}`];
+
+  for (let i = 0; i < halfCycles; i += 1) {
+    const xStart = xMin + i * halfW;
+    const xEnd = i === halfCycles - 1 ? xMax : xMin + (i + 1) * halfW;
+    const xMid = (xStart + xEnd) * 0.5;
+    const yCtrl = y + (i % 2 === 0 ? -controlOffset : controlOffset);
+    segments.push(
+      `Q ${formatSvgNumber(xMid)} ${formatSvgNumber(yCtrl)} ${formatSvgNumber(xEnd)} ${formatSvgNumber(y)}`,
+    );
+  }
+
+  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  return svgPath(segments.join(' '), stroke);
+}
+
+/** Optional placement and clipping metadata for `entity()`. */
+export interface EntityDefinitionOptions {
+  readonly layout?: IconLayout;
+  readonly clipToFrame?: boolean;
+}
+
 /** Defines an immutable `EntityIconDefinition` entry. */
-export function entity(code: string, name: string, render: IconGraphic): EntityIconDefinition {
-  return { code, name, render };
+export function entity(
+  code: string,
+  name: string,
+  render: IconGraphic,
+  options?: EntityDefinitionOptions,
+): EntityIconDefinition {
+  if (options === undefined) {
+    return { code, name, render };
+  }
+  return {
+    code,
+    name,
+    render,
+    ...(options.layout !== undefined ? { layout: options.layout } : {}),
+    ...(options.clipToFrame !== undefined ? { clipToFrame: options.clipToFrame } : {}),
+  };
 }
 
 /** Defines an immutable `ModifierIconDefinition` entry. */

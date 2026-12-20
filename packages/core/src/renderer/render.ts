@@ -9,11 +9,15 @@ import {
 import { formatSidcDescription } from '../sidc/description.js';
 import { type ParsedSidc, parseSidc } from '../sidc/index.js';
 import {
+  type SvgAttributes,
   type SvgChildNode,
   type SvgDocument,
   serializeSvg,
+  svgClipPath,
+  svgDefs,
   svgDocument,
   svgGroup,
+  svgPath,
   svgTitle,
 } from '../svg/index.js';
 import {
@@ -23,7 +27,12 @@ import {
   type ThemePalette,
 } from '../themes/index.js';
 import { composeExteriorFeatures } from './amplifiers.js';
-import { buildFrameGeometry, renderFrameNodes } from './frames.js';
+import {
+  assertValidIdPrefix,
+  buildFrameClipPathId,
+  buildFrameGeometry,
+  renderFrameNodes,
+} from './frames.js';
 import {
   BASE_CENTER_X,
   BASE_CENTER_Y,
@@ -82,6 +91,11 @@ export interface RenderSymbolOptions {
    * - `'center'`: geometric center of the symbol frame `(100, 100)`
    */
   readonly hqAnchor?: 'staff-tip' | 'center';
+  /**
+   * Optional ASCII prefix (`[a-zA-Z0-9_-]+`) scoped into generated `<clipPath>` IDs when
+   * a full-frame icon opts into `clipToFrame`, enabling per-instance DOM ID scoping.
+   */
+  readonly idPrefix?: string;
   /** Pre-built `IconRegistry` for Main Icon and Sector 1/2 Modifier lookup. */
   readonly registry?: IconRegistry;
   /** Tree-shakeable `SymbolSetDefinition` list to resolve Main Icons and Modifiers from. */
@@ -183,6 +197,7 @@ export function renderSymbol(
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
     throw new RangeError(`Invalid size ${String(size)}: expected a finite number > 0.`);
   }
+  assertValidIdPrefix(options.idPrefix);
 
   const theme = options.theme ?? 'standard';
   const themeMode = options.themeMode ?? 'resolved';
@@ -206,10 +221,11 @@ export function renderSymbol(
     formatSidcDescription(parsed, registry?.getEntityName(parsed.symbolSet, parsed.entityCode));
 
   const bbox = cloneBBox(frame.bbox);
-  const children: SvgChildNode[] = [svgTitle(ariaLabel)];
+  const defsNodes: SvgChildNode[] = [];
+  const layerNodes: SvgChildNode[] = [];
 
   // 1. Affiliation Frame layer.
-  children.push(
+  layerNodes.push(
     ...renderFrameNodes(frame, tokens, {
       fill: showFill,
       frame: showFrame,
@@ -221,17 +237,26 @@ export function renderSymbol(
     parsed,
     tokens,
     frame,
+    contour: frame.contour,
+    octagon: frame.octagon,
     safeZone: FRAME_SAFE_ZONE,
   };
   const interiorNodes: SvgChildNode[] = [];
   if (entityDef !== undefined) {
     const entityNodes = resolveGraphicNodes(entityDef.render, iconCtx);
     if (entityNodes.length > 0) {
+      let clipAttrs: SvgAttributes | undefined;
+      if (entityDef.clipToFrame) {
+        const clipId = buildFrameClipPathId(frame, options.idPrefix);
+        defsNodes.push(svgClipPath(clipId, [svgPath(frame.fillPath)]));
+        clipAttrs = { 'clip-path': `url(#${clipId})` };
+      }
       interiorNodes.push(
         svgGroup(
           {
             'data-layer': 'main-icon',
             'data-entity': entityDef.code,
+            ...clipAttrs,
           },
           entityNodes,
         ),
@@ -273,14 +298,20 @@ export function renderSymbol(
     }
   }
   if (interiorNodes.length > 0) {
-    children.push(svgGroup({ 'data-layer': 'icon-group' }, interiorNodes));
+    layerNodes.push(svgGroup({ 'data-layer': 'icon-group' }, interiorNodes));
   }
 
   // 3. Exterior features: Destroyed cross-out, Mobility/Towed Array, Status bar, Echelon/TF/Dummy, HQ staff, Context badge.
   const exterior = composeExteriorFeatures(parsed, frame, tokens, bbox, {
     destroyedCrossOut,
   });
-  children.push(...exterior.nodes);
+  layerNodes.push(...exterior.nodes);
+
+  const children: SvgChildNode[] = [
+    svgTitle(ariaLabel),
+    ...(defsNodes.length > 0 ? [svgDefs(defsNodes)] : []),
+    ...layerNodes,
+  ];
 
   // 4. Dynamic viewBox padded for stroke width + halo so nothing ever clips.
   const padding = Math.ceil(tokens.strokeWidth / 2 + tokens.haloWidth + 4);
