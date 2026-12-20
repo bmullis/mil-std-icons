@@ -1,3 +1,5 @@
+import type { OpticalSizingMetrics } from '../renderer/optical.js';
+
 /** Built-in operational display theme names. */
 export const THEME_NAMES = ['standard', 'low-light', 'high-contrast', 'monochrome'] as const;
 
@@ -52,4 +54,6 @@ export interface ResolvedThemeTokens {
   readonly fillOpacity: number;
   readonly strokeWidth: number;
   readonly statusColors: Readonly<Record<StatusColorKey, string>>;
+  /** Active optical sizing metrics attached by the renderer when rendering at a target size. */
+  readonly optical?: OpticalSizingMetrics;
 }

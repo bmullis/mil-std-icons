@@ -321,6 +321,32 @@ test.describe('MIL-STD Icons Playground', () => {
     await page.getByTestId('copy-svg-btn').click();
     await expect(page.getByTestId('copy-status')).toContainText(/Copied SVG|Clipboard/);
 
+    // 10. Composer Preview Size, Optical Sizing, and Detail LOD controls work live
+    await page.getByTestId('composer-raw-sidc').fill('10031036161211000001');
+    await page.getByTestId('composer-size').selectOption('20');
+    await expect(previewSvg).toBeVisible();
+    const composerOpticalOnStroke = await previewSvg.evaluate((svg: SVGSVGElement) => {
+      const frame = svg.querySelector('[data-layer="frame"]');
+      return Number(frame?.getAttribute('stroke-width') ?? 0);
+    });
+    expect(composerOpticalOnStroke).toBeCloseTo(10.14, 1);
+    expect(await previewSvg.locator('[data-layer="modifier-2"]').count()).toBe(1);
+    expect(await previewSvg.locator('[data-layer="task-force-bracket"]').count()).toBe(1);
+
+    await page.getByTestId('composer-optical').selectOption('off');
+    const composerOpticalOffStroke = await previewSvg.evaluate((svg: SVGSVGElement) => {
+      const frame = svg.querySelector('[data-layer="frame"]');
+      return Number(frame?.getAttribute('stroke-width') ?? 0);
+    });
+    expect(composerOpticalOffStroke).toBe(4);
+
+    await page.getByTestId('composer-detail').selectOption('auto');
+    expect(await previewSvg.locator('[data-layer="modifier-2"]').count()).toBe(0);
+    expect(await previewSvg.locator('[data-layer="task-force-bracket"]').count()).toBe(0);
+    expect(await previewSvg.locator('[data-layer="hq-staff"]').count()).toBe(1);
+    expect(await previewSvg.locator('[data-layer="status-bar"]').count()).toBe(1);
+    await expect(previewSvg).toHaveAttribute('aria-label', /Battalion/);
+
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
@@ -703,6 +729,273 @@ test.describe('MIL-STD Icons Playground', () => {
       path: baselinePath,
       contentType: 'image/png',
     });
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('verifies Optical Sizing (On vs Off), Detail LOD (full / auto / compact), preserved ARIA labels, and contrast across 20px–64px', async ({
+    page,
+  }, testInfo) => {
+    const { consoleErrors, pageErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByTestId('maplibre-demo')).toHaveAttribute(
+      'data-maplibre-status',
+      'ready',
+      { timeout: 15_000 },
+    );
+
+    const lab = page.getByTestId('readability-lab');
+    await lab.scrollIntoViewIfNeeded();
+    await expect(lab).toHaveAttribute('data-lab-optical', 'on');
+    await expect(lab).toHaveAttribute('data-lab-detail', 'full');
+
+    // Helper measuring actual screen-space frame & icon stroke width (CSS px) via viewBox -> rendered width ratio
+    const measureScreenStrokes = async (caseId: string) =>
+      page.evaluate((targetCaseId: string) => {
+        const scales = [20, 24, 32, 48, 64];
+        return scales.map((scale) => {
+          const svg = document.querySelector<SVGSVGElement>(
+            `[data-testid="readability-cell"][data-case-id="${targetCaseId}"][data-scale="${scale}"] svg[role="img"]`,
+          );
+          if (!svg) {
+            return { scale, framePx: 0, iconPx: 0, frameBase: 0, unclipped: false };
+          }
+          const vb = (svg.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
+          const vbX = vb[0] ?? 0;
+          const vbY = vb[1] ?? 0;
+          const vbW = vb[2] ?? 1;
+          const vbH = vb[3] ?? 1;
+          const renderedW = Number(svg.getAttribute('width') ?? 0);
+          const cssPerBase = renderedW / vbW;
+
+          const frameEl = svg.querySelector<SVGElement>(
+            '[data-layer="frame"], [data-layer="frame-stroke"], [data-layer="marker-frame"] > *',
+          );
+          const iconEl = svg.querySelector<SVGElement>(
+            '[data-layer="main-icon"] line, [data-layer="main-icon"] path, [data-layer="marker-icon"] line',
+          );
+
+          const frameBase = Number(frameEl?.getAttribute('stroke-width') ?? 0);
+          const iconBase = Number(iconEl?.getAttribute('stroke-width') ?? 0);
+          const bbox = svg.getBBox();
+          const tol = 1.5;
+          const unclipped =
+            bbox.width > 0 &&
+            bbox.height > 0 &&
+            bbox.x >= vbX - tol &&
+            bbox.y >= vbY - tol &&
+            bbox.x + bbox.width <= vbX + vbW + tol &&
+            bbox.y + bbox.height <= vbY + vbH + tol;
+
+          return {
+            scale,
+            frameBase,
+            framePx: frameBase * cssPerBase,
+            iconPx: iconBase * cssPerBase,
+            unclipped,
+          };
+        });
+      }, caseId);
+
+    // 1. Default Optical Sizing: On -> >= 1.25 CSS px frame stroke & >= 0.95 CSS px icon stroke at 20px–24px
+    const infantryOpticalOn = await measureScreenStrokes('infantry');
+    for (const row of infantryOpticalOn) {
+      expect(row.unclipped, `Infantry@${row.scale}px unclipped (Optical On)`).toBe(true);
+      expect(row.framePx, `Infantry@${row.scale}px frame CSS px`).toBeGreaterThanOrEqual(1.25);
+      expect(row.iconPx, `Infantry@${row.scale}px icon CSS px`).toBeGreaterThanOrEqual(0.95);
+    }
+    expect(infantryOpticalOn.find((r) => r.scale === 64)?.frameBase).toBe(4);
+
+    // CoT non-atom 911 alert marker receives matching optical stroke compensation
+    const cotOpticalOn = await measureScreenStrokes('cot-911-alert');
+    for (const row of cotOpticalOn) {
+      expect(row.unclipped, `CoT 911@${row.scale}px unclipped`).toBe(true);
+      expect(row.framePx, `CoT 911@${row.scale}px frame CSS px`).toBeGreaterThanOrEqual(1.25);
+    }
+
+    // 2. Toggle Optical Sizing: Off (Raw Linear) -> collapses to 4.0 base units (< 0.7 CSS px at 20–24px) & converges at 64px
+    await page.getByTestId('lab-optical-off').click();
+    await expect(lab).toHaveAttribute('data-lab-optical', 'off');
+
+    const infantryOpticalOff = await measureScreenStrokes('infantry');
+    for (const row of infantryOpticalOff) {
+      expect(row.frameBase, `Infantry@${row.scale}px linear base stroke`).toBe(4);
+    }
+    expect(infantryOpticalOff.find((r) => r.scale === 20)?.framePx ?? 1).toBeLessThan(0.6);
+    expect(infantryOpticalOff.find((r) => r.scale === 24)?.framePx ?? 1).toBeLessThan(0.7);
+    expect(infantryOpticalOff.find((r) => r.scale === 64)?.framePx).toBeCloseTo(
+      infantryOpticalOn.find((r) => r.scale === 64)?.framePx ?? 0,
+      2,
+    );
+
+    // 3. Compare (Off vs On) side-by-side renders 200 swatches (100 linear + 100 optical)
+    await page.getByTestId('lab-optical-compare').click();
+    await expect(lab).toHaveAttribute('data-lab-optical', 'compare');
+    await expect(lab.getByTestId('readability-swatch')).toHaveCount(200);
+    await expect(
+      lab.locator('[data-testid="readability-swatch"][data-optical="false"]'),
+    ).toHaveCount(100);
+    await expect(
+      lab.locator('[data-testid="readability-swatch"][data-optical="true"]'),
+    ).toHaveCount(100);
+
+    // Capture side-by-side Optical Off vs On artifact on Dark TOC
+    const comparePath = testInfo.outputPath('readability-lab-optical-compare.png');
+    await lab.screenshot({ path: comparePath });
+    await testInfo.attach('readability-lab-optical-compare.png', {
+      path: comparePath,
+      contentType: 'image/png',
+    });
+
+    // Return to Optical Sizing: On for Detail LOD verification
+    await page.getByTestId('lab-optical-on').click();
+    await expect(lab).toHaveAttribute('data-lab-optical', 'on');
+
+    const inspectLodLayers = async () =>
+      page.evaluate(() => {
+        const scales = [20, 24, 32, 48, 64];
+        const airborne = scales.map((scale) => {
+          const svg = document.querySelector<SVGSVGElement>(
+            `[data-testid="readability-cell"][data-case-id="airborne-infantry"][data-scale="${scale}"] svg[role="img"]`,
+          );
+          return {
+            scale,
+            hasMod2: (svg?.querySelectorAll('[data-layer="modifier-2"]').length ?? 0) > 0,
+            ariaLabel: svg?.getAttribute('aria-label') ?? '',
+          };
+        });
+        const hq = scales.map((scale) => {
+          const svg = document.querySelector<SVGSVGElement>(
+            `[data-testid="readability-cell"][data-case-id="hq-tf-bn-damaged"][data-scale="${scale}"] svg[role="img"]`,
+          );
+          return {
+            scale,
+            hasTf: (svg?.querySelectorAll('[data-layer="task-force-bracket"]').length ?? 0) > 0,
+            hasUpperAmp: (svg?.querySelectorAll('[data-layer="amplifier-upper"]').length ?? 0) > 0,
+            hasHq: (svg?.querySelectorAll('[data-layer="hq-staff"]').length ?? 0) > 0,
+            hasStatus: (svg?.querySelectorAll('[data-layer="status-bar"]').length ?? 0) > 0,
+            ariaLabel: svg?.getAttribute('aria-label') ?? '',
+          };
+        });
+        return { airborne, hq };
+      });
+
+    // 4. Detail: Full (default) -> all modifiers & exterior amplifiers present at every scale (20px–64px)
+    const lodFull = await inspectLodLayers();
+    const expectedAirborneAria = lodFull.airborne[4]?.ariaLabel ?? '';
+    const expectedHqAria = lodFull.hq[4]?.ariaLabel ?? '';
+    expect(expectedAirborneAria.length).toBeGreaterThan(0);
+    expect(expectedHqAria).toContain('Battalion');
+    for (const row of lodFull.airborne) {
+      expect(row.hasMod2, `Airborne@${row.scale}px full has modifier-2`).toBe(true);
+      expect(row.ariaLabel).toBe(expectedAirborneAria);
+    }
+    for (const row of lodFull.hq) {
+      expect(row.hasTf, `HQ@${row.scale}px full has task-force-bracket`).toBe(true);
+      expect(row.hasUpperAmp, `HQ@${row.scale}px full has amplifier-upper`).toBe(true);
+      expect(row.hasHq).toBe(true);
+      expect(row.hasStatus).toBe(true);
+      expect(row.ariaLabel).toBe(expectedHqAria);
+    }
+
+    // 5. Detail: Auto -> omits modifier-2 below 32px, omits TF/echelon below 24px, preserves HQ/Status & full ARIA
+    await page.getByTestId('lab-detail-auto').click();
+    await expect(lab).toHaveAttribute('data-lab-detail', 'auto');
+    const lodAuto = await inspectLodLayers();
+    for (const row of lodAuto.airborne) {
+      expect(row.hasMod2, `Airborne@${row.scale}px auto modifier-2`).toBe(row.scale >= 32);
+      expect(row.ariaLabel).toBe(expectedAirborneAria);
+    }
+    for (const row of lodAuto.hq) {
+      expect(row.hasTf, `HQ@${row.scale}px auto TF`).toBe(row.scale >= 24);
+      expect(row.hasUpperAmp, `HQ@${row.scale}px auto upper amp`).toBe(row.scale >= 24);
+      expect(row.hasHq, `HQ@${row.scale}px auto preserves HQ staff`).toBe(true);
+      expect(row.hasStatus, `HQ@${row.scale}px auto preserves Status bar`).toBe(true);
+      expect(row.ariaLabel).toBe(expectedHqAria);
+    }
+
+    // 6. Detail: Compact -> omits modifier-2 & TF/echelon at all scales while preserving HQ/Status & full ARIA
+    await page.getByTestId('lab-detail-compact').click();
+    await expect(lab).toHaveAttribute('data-lab-detail', 'compact');
+    const lodCompact = await inspectLodLayers();
+    for (const row of lodCompact.airborne) {
+      expect(row.hasMod2, `Airborne@${row.scale}px compact omits modifier-2`).toBe(false);
+      expect(row.ariaLabel).toBe(expectedAirborneAria);
+    }
+    for (const row of lodCompact.hq) {
+      expect(row.hasTf, `HQ@${row.scale}px compact omits TF`).toBe(false);
+      expect(row.hasUpperAmp, `HQ@${row.scale}px compact omits upper amp`).toBe(false);
+      expect(row.hasHq, `HQ@${row.scale}px compact preserves HQ staff`).toBe(true);
+      expect(row.hasStatus, `HQ@${row.scale}px compact preserves Status bar`).toBe(true);
+      expect(row.ariaLabel).toBe(expectedHqAria);
+    }
+
+    // 7. Verify Dark / Light / Low-Light contrast & unclipped viewBoxes at 20px–64px with Optical On + Detail Full
+    await page.getByTestId('lab-detail-full').click();
+    const themeSurfaces: ReadonlyArray<{
+      readonly theme: 'standard' | 'low-light' | 'high-contrast';
+      readonly surface: 'light' | 'low-light-toc' | 'dark';
+    }> = [
+      { theme: 'standard', surface: 'light' },
+      { theme: 'low-light', surface: 'low-light-toc' },
+      { theme: 'high-contrast', surface: 'dark' },
+    ];
+
+    for (const pair of themeSurfaces) {
+      await page.getByTestId(`theme-btn-${pair.theme}`).click();
+      await page.getByTestId(`surface-btn-${pair.surface}`).click();
+
+      const audit = await page.evaluate(() => {
+        const svgs = Array.from(
+          document.querySelectorAll<SVGSVGElement>(
+            '[data-testid="readability-lab"] svg[role="img"]',
+          ),
+        );
+        const clipped: string[] = [];
+        for (const svg of svgs) {
+          const vb = (svg.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
+          const [vbX = 0, vbY = 0, vbW = 0, vbH = 0] = vb;
+          const bbox = svg.getBBox();
+          const tol = 1.5;
+          if (
+            bbox.width <= 0 ||
+            bbox.height <= 0 ||
+            bbox.x < vbX - tol ||
+            bbox.y < vbY - tol ||
+            bbox.x + bbox.width > vbX + vbW + tol ||
+            bbox.y + bbox.height > vbY + vbH + tol
+          ) {
+            clipped.push(svg.getAttribute('data-sidc') ?? svg.getAttribute('data-marker') ?? 'svg');
+          }
+        }
+
+        const sampleSwatch = document.querySelector<HTMLElement>(
+          '[data-testid="readability-cell"][data-case-id="infantry"][data-scale="20"] [data-testid="readability-swatch"]',
+        );
+        const sampleSvg = sampleSwatch?.querySelector<SVGSVGElement>('svg[role="img"]');
+        const frameEl = sampleSvg?.querySelector<SVGElement>('[data-layer="frame"]');
+        const iconEl = sampleSvg?.querySelector<SVGElement>('[data-layer="main-icon"] line');
+        return {
+          total: svgs.length,
+          clipped,
+          bg: sampleSwatch ? getComputedStyle(sampleSwatch).backgroundColor : '',
+          frameFill: frameEl ? getComputedStyle(frameEl).fill : '',
+          iconStroke: iconEl ? getComputedStyle(iconEl).stroke : '',
+        };
+      });
+
+      expect(audit.total).toBe(100);
+      expect(audit.clipped).toEqual([]);
+      const parsedFill = parseCssColor(audit.frameFill) ?? parseCssColor(audit.bg);
+      const parsedIcon = parseCssColor(audit.iconStroke);
+      expect(parsedFill).not.toBeNull();
+      expect(parsedIcon).not.toBeNull();
+      if (parsedFill && parsedIcon) {
+        expect(contrastRatio(parsedIcon, parsedFill)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

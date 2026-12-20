@@ -41,6 +41,14 @@ import {
   FRAME_SAFE_ZONE,
   padBBox,
 } from './geometry.js';
+import {
+  applyOpticalSizingToTokens,
+  assertValidDetailLevel,
+  assertValidOpticalSizing,
+  computeOpticalSizing,
+  type DetailLevel,
+  resolveDetailVisibility,
+} from './optical.js';
 
 const DEFAULT_RENDER_SIZE = 64;
 const SVG_XMLNS = 'http://www.w3.org/2000/svg';
@@ -83,6 +91,25 @@ export interface RenderSymbolOptions {
   readonly halo?: boolean | number;
   /** Overrides the base frame stroke width in base coordinate units (`> 0`). */
   readonly strokeWidth?: number;
+  /**
+   * Enables smooth non-linear optical stroke, halo, and typography compensation below `64px`
+   * so small-scale (`20px–36px`) map symbols remain crisp and legible while converging identically
+   * to `1.0x` MIL-STD proportions at `size >= 64` (default: `true`).
+   * Pass `false` for strictly linear proportional vector scaling.
+   */
+  readonly opticalSizing?: boolean;
+  /**
+   * Opt-in level-of-detail simplification mode (default: `'full'`).
+   * - `'full'` (default): renders every Frame, Main Icon, Sector 1/2 Modifier, Status bar,
+   *   HQ/TF/Dummy mark, Context badge, and Exterior Amplifier.
+   * - `'auto'`: size-triggered LOD omitting Sector 1/2 modifiers below `32px`, lower mobility/towed-array
+   *   below `28px`, and upper echelon/TF brackets below `24px`.
+   * - `'compact'`: always omits Sector 1/2 modifiers and upper/lower echelon/mobility amplifiers while
+   *   preserving Frame, Main Icon, Status bar, HQ staff, and Context badge.
+   *
+   * `ariaLabel` and `<title>` always emit the complete SIDC description regardless of `detail`.
+   */
+  readonly detail?: DetailLevel;
   /** Whether to draw the diagonal X cross-out on Destroyed (`status === '4'`) symbols (default: `true`). */
   readonly destroyedCrossOut?: boolean;
   /**
@@ -198,19 +225,31 @@ export function renderSymbol(
     throw new RangeError(`Invalid size ${String(size)}: expected a finite number > 0.`);
   }
   assertValidIdPrefix(options.idPrefix);
+  assertValidOpticalSizing(options.opticalSizing);
+  assertValidDetailLevel(options.detail);
 
   const theme = options.theme ?? 'standard';
   const themeMode = options.themeMode ?? 'resolved';
+  const opticalSizing = options.opticalSizing ?? true;
+  const detail: DetailLevel = options.detail ?? 'full';
   const showFill = options.fill ?? true;
   const showFrame = options.frame ?? true;
   const destroyedCrossOut = options.destroyedCrossOut ?? true;
   const hqAnchor = options.hqAnchor ?? 'staff-tip';
 
   const frame = buildFrameGeometry(parsed);
-  const tokens = resolveThemeTokens(theme, themeMode, frame.colorIdentity, {
+  const baseTokens = resolveThemeTokens(theme, themeMode, frame.colorIdentity, {
     halo: options.halo,
     strokeWidth: options.strokeWidth,
   });
+  const optical = computeOpticalSizing(
+    size,
+    baseTokens.strokeWidth,
+    baseTokens.haloWidth,
+    opticalSizing,
+  );
+  const tokens = applyOpticalSizingToTokens(baseTokens, optical);
+  const visibility = resolveDetailVisibility(detail, size);
 
   const registry = composeIconRegistry(options.registry, options.sets);
   const entityDef = registry?.getEntity(parsed.symbolSet, parsed.entityCode);
@@ -240,6 +279,8 @@ export function renderSymbol(
     contour: frame.contour,
     octagon: frame.octagon,
     safeZone: FRAME_SAFE_ZONE,
+    detail,
+    optical,
   };
   const interiorNodes: SvgChildNode[] = [];
   if (entityDef !== undefined) {
@@ -263,7 +304,7 @@ export function renderSymbol(
       );
     }
   }
-  if (registry !== undefined && parsed.modifier1 !== '00') {
+  if (visibility.showModifiers && registry !== undefined && parsed.modifier1 !== '00') {
     const mod1 = registry.getModifier1(parsed.symbolSet, parsed.modifier1);
     if (mod1 !== undefined) {
       const mod1Nodes = resolveGraphicNodes(mod1.render, iconCtx);
@@ -280,7 +321,7 @@ export function renderSymbol(
       }
     }
   }
-  if (registry !== undefined && parsed.modifier2 !== '00') {
+  if (visibility.showModifiers && registry !== undefined && parsed.modifier2 !== '00') {
     const mod2 = registry.getModifier2(parsed.symbolSet, parsed.modifier2);
     if (mod2 !== undefined) {
       const mod2Nodes = resolveGraphicNodes(mod2.render, iconCtx);
@@ -304,6 +345,9 @@ export function renderSymbol(
   // 3. Exterior features: Destroyed cross-out, Mobility/Towed Array, Status bar, Echelon/TF/Dummy, HQ staff, Context badge.
   const exterior = composeExteriorFeatures(parsed, frame, tokens, bbox, {
     destroyedCrossOut,
+    showLowerAmplifier: visibility.showLowerAmplifier,
+    showUpperAmplifier: visibility.showUpperAmplifier,
+    compactHqStaff: visibility.compactHqStaff,
   });
   layerNodes.push(...exterior.nodes);
 

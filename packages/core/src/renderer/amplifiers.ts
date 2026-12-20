@@ -23,6 +23,11 @@ import {
   expandBBoxPoint,
   type MutableBoundingBox,
 } from './geometry.js';
+import {
+  resolveOpticalFineStrokeWidth,
+  resolveOpticalFontSize,
+  resolveOpticalFontWeight,
+} from './optical.js';
 
 const AMP_STROKE_RATIO = 0.85;
 const FEINT_DASH_ARRAY = '9 6';
@@ -554,6 +559,12 @@ function renderLowerAmplifier(
 
 export interface ComposeExteriorOptions {
   readonly destroyedCrossOut: boolean;
+  /** Whether lower mobility (`31–54`) & towed-array (`61–62`) amplifiers are rendered (default: `true`). */
+  readonly showLowerAmplifier?: boolean;
+  /** Whether upper echelon (`11–26`), leadership (`71`), & Task Force brackets are rendered (default: `true`). */
+  readonly showUpperAmplifier?: boolean;
+  /** Whether the HQ staff uses compact shortened proportions (default: `false`). */
+  readonly compactHqStaff?: boolean;
 }
 
 /**
@@ -569,7 +580,10 @@ export function composeExteriorFeatures(
   options: ComposeExteriorOptions,
 ): ExteriorCompositionResult {
   const nodes: SvgElementNode[] = [];
-  const ampStroke = Math.max(2.5, Math.round(tokens.strokeWidth * AMP_STROKE_RATIO * 10) / 10);
+  const ampStroke = Math.max(2.5, Math.round(tokens.strokeWidth * AMP_STROKE_RATIO * 100) / 100);
+  const showLowerAmplifier = options.showLowerAmplifier ?? true;
+  const showUpperAmplifier = options.showUpperAmplifier ?? true;
+  const compactHqStaff = options.compactHqStaff ?? false;
 
   let topCursorY = frame.bbox.minY;
   let bottomCursorY = frame.bbox.maxY;
@@ -605,7 +619,9 @@ export function composeExteriorFeatures(
   }
 
   // 2. Lower Amplifiers: Mobility (`31`–`54`) & Naval Towed Array (`61`–`62`).
-  const lowerAmp = renderLowerAmplifier(parsed.amplifier, bottomCursorY + 6, tokens, ampStroke);
+  const lowerAmp = showLowerAmplifier
+    ? renderLowerAmplifier(parsed.amplifier, bottomCursorY + 6, tokens, ampStroke)
+    : undefined;
   if (lowerAmp !== undefined) {
     nodes.push(
       svgGroup(
@@ -627,13 +643,14 @@ export function composeExteriorFeatures(
     const barHeight = 12;
     const barX = BASE_CENTER_X - barWidth / 2;
     const barY = bottomCursorY + 8;
+    const statusBarStroke = resolveOpticalFineStrokeWidth(tokens, 0.625, 2.5);
     const barNodes: SvgElementNode[] = [];
     if (tokens.haloWidth > 0) {
       barNodes.push(
         svgRect(barX, barY, barWidth, barHeight, {
           fill: 'none',
           stroke: tokens.haloColor,
-          'stroke-width': 2.5 + tokens.haloWidth * 2,
+          'stroke-width': Math.round((statusBarStroke + tokens.haloWidth * 2) * 100) / 100,
           'stroke-linejoin': 'round',
         }),
       );
@@ -642,7 +659,7 @@ export function composeExteriorFeatures(
       svgRect(barX, barY, barWidth, barHeight, {
         fill: tokens.statusColors[statusKey],
         stroke: tokens.amplifierColor,
-        'stroke-width': 2.5,
+        'stroke-width': statusBarStroke,
         'data-layer': 'status-bar',
         'data-status': statusKey,
       }),
@@ -658,8 +675,8 @@ export function composeExteriorFeatures(
   }
 
   // 4. Upper Amplifiers (Echelon `11`–`26` / Leadership `71`) and Task Force bracket (`isTaskForce`).
-  const upperSpec = getUpperAmplifierSpec(parsed.amplifier);
-  if (parsed.isTaskForce) {
+  const upperSpec = showUpperAmplifier ? getUpperAmplifierSpec(parsed.amplifier) : undefined;
+  if (showUpperAmplifier && parsed.isTaskForce) {
     const bracketWidth = upperSpec !== undefined ? Math.max(72, upperSpec.width + 24) : 72;
     const bracketHeight = upperSpec !== undefined ? Math.max(24, upperSpec.height + 12) : 22;
     const bracketBottomY = topCursorY - 2;
@@ -766,13 +783,15 @@ export function composeExteriorFeatures(
   if (parsed.isHeadquarters) {
     const staffX = frame.hqAttachX;
     const staffStartY = frame.hqAttachY;
-    const staffEndY = Math.max(228, bottomCursorY + 24);
+    const staffEndY = compactHqStaff
+      ? Math.max(198, bottomCursorY + 18)
+      : Math.max(228, bottomCursorY + 24);
     const staffNodes: SvgElementNode[] = [];
     if (tokens.haloWidth > 0) {
       staffNodes.push(
         svgLine(staffX, staffStartY, staffX, staffEndY, {
           stroke: tokens.haloColor,
-          'stroke-width': tokens.strokeWidth + tokens.haloWidth * 2,
+          'stroke-width': Math.round((tokens.strokeWidth + tokens.haloWidth * 2) * 100) / 100,
           'stroke-linecap': 'round',
         }),
       );
@@ -794,6 +813,9 @@ export function composeExteriorFeatures(
   // 7. Context badge (`X` Exercise, `J` Joker, `K` Faker, `S` Simulation).
   const badge = resolveContextBadge(parsed);
   if (badge !== undefined) {
+    const badgeFontSize = resolveOpticalFontSize(24, tokens);
+    const badgeFontWeight = resolveOpticalFontWeight(700, tokens);
+    const badgeScale = badgeFontSize / 24;
     const badgeX = frame.frameBBox.maxX + 18;
     const badgeY = frame.frameBBox.minY + 20;
     const badgeNodes: SvgElementNode[] = [];
@@ -804,11 +826,11 @@ export function composeExteriorFeatures(
           y: badgeY,
           'text-anchor': 'middle',
           'font-family': 'sans-serif',
-          'font-size': 24,
-          'font-weight': 700,
+          'font-size': badgeFontSize,
+          'font-weight': badgeFontWeight,
           fill: 'none',
           stroke: tokens.haloColor,
-          'stroke-width': tokens.haloWidth * 2,
+          'stroke-width': Math.round(tokens.haloWidth * 2 * 100) / 100,
           'stroke-linejoin': 'round',
           'aria-hidden': true,
         }),
@@ -820,8 +842,8 @@ export function composeExteriorFeatures(
         y: badgeY,
         'text-anchor': 'middle',
         'font-family': 'sans-serif',
-        'font-size': 24,
-        'font-weight': 700,
+        'font-size': badgeFontSize,
+        'font-weight': badgeFontWeight,
         fill: tokens.badgeColor,
         'data-layer': 'context-badge',
         'data-badge': badge,
@@ -829,10 +851,10 @@ export function composeExteriorFeatures(
     );
     nodes.push(svgGroup({ 'data-layer': 'context-badge-group' }, badgeNodes));
     expandBBox(bbox, {
-      minX: badgeX - 10,
-      minY: badgeY - 20,
-      maxX: badgeX + 12,
-      maxY: badgeY + 4,
+      minX: badgeX - Math.ceil(10 * badgeScale),
+      minY: badgeY - Math.ceil(20 * badgeScale),
+      maxX: badgeX + Math.ceil(12 * badgeScale),
+      maxY: badgeY + Math.ceil(4 * badgeScale),
     });
   }
 

@@ -1,6 +1,7 @@
 import {
   buildSidc,
   type CoreSymbolSet,
+  type DetailLevel,
   isCoreSymbolSet,
   parseSidc,
   renderSymbol,
@@ -118,6 +119,8 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return copied;
 }
 
+const COMPOSER_SIZE_OPTIONS = [20, 24, 32, 48, 64, 112] as const;
+
 export function SymbolComposer({
   theme,
   themeMode,
@@ -126,6 +129,9 @@ export function SymbolComposer({
   onChange,
 }: SymbolComposerProps): ReactElement {
   const [copyFeedback, setCopyFeedback] = useState<string>('');
+  const [previewSize, setPreviewSize] = useState<number>(112);
+  const [opticalSizing, setOpticalSizing] = useState<boolean>(true);
+  const [detail, setDetail] = useState<DetailLevel>('full');
   const [lastValidFields, setLastValidFields] = useState<StructuredFields>(() =>
     extractFields(value.rawSidc),
   );
@@ -207,9 +213,12 @@ export function SymbolComposer({
         };
       }
       const result = renderSymbol(value.rawSidc, {
-        size: 112,
+        size: previewSize,
         theme,
         themeMode,
+        opticalSizing,
+        detail,
+        idPrefix: 'composer-preview',
         registry: coreRegistry,
       });
       const cotRes = sidcToCot(result.parsed.raw);
@@ -230,9 +239,12 @@ export function SymbolComposer({
     }
 
     const result = renderCotSymbol(value.cotType, {
-      size: 112,
+      size: previewSize,
       theme,
       themeMode,
+      opticalSizing,
+      detail,
+      idPrefix: 'composer-preview',
       registry: coreRegistry,
     });
     const diagnostics: string[] = [];
@@ -258,7 +270,18 @@ export function SymbolComposer({
       },
       diagnostics,
     };
-  }, [value.mode, value.rawSidc, value.cotType, sidcValidation, cotParse, theme, themeMode]);
+  }, [
+    value.mode,
+    value.rawSidc,
+    value.cotType,
+    sidcValidation,
+    cotParse,
+    previewSize,
+    theme,
+    themeMode,
+    opticalSizing,
+    detail,
+  ]);
 
   const handleCopy = async (kind: 'sidc' | 'svg'): Promise<void> => {
     const payload = kind === 'sidc' ? renderedPreview.canonicalSidc : renderedPreview.svg;
@@ -457,6 +480,49 @@ export function SymbolComposer({
                 autoComplete="off"
               />
             </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-size">Preview Size</label>
+              <select
+                id="composer-size"
+                data-testid="composer-size"
+                value={String(previewSize)}
+                onChange={(event) => setPreviewSize(Number(event.target.value))}
+              >
+                {COMPOSER_SIZE_OPTIONS.map((sz) => (
+                  <option key={sz} value={String(sz)}>
+                    {sz}px{sz === 112 ? ' (Default)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-optical">Optical Sizing</label>
+              <select
+                id="composer-optical"
+                data-testid="composer-optical"
+                value={opticalSizing ? 'on' : 'off'}
+                onChange={(event) => setOpticalSizing(event.target.value === 'on')}
+              >
+                <option value="on">On (Default)</option>
+                <option value="off">Off (Raw Linear)</option>
+              </select>
+            </div>
+
+            <div className="control-field">
+              <label htmlFor="composer-detail">Detail LOD</label>
+              <select
+                id="composer-detail"
+                data-testid="composer-detail"
+                value={detail}
+                onChange={(event) => setDetail(event.target.value as DetailLevel)}
+              >
+                <option value="full">Full (Default)</option>
+                <option value="auto">Auto (Size-Triggered)</option>
+                <option value="compact">Compact (Simplified)</option>
+              </select>
+            </div>
           </div>
 
           <div className="composer-raw-inputs">
@@ -569,9 +635,12 @@ export function SymbolComposer({
               sidcValidation.valid ? (
                 <TacSymbol
                   sidc={value.rawSidc}
-                  size={112}
+                  size={previewSize}
                   theme={theme}
                   themeMode={themeMode}
+                  opticalSizing={opticalSizing}
+                  detail={detail}
+                  idPrefix="composer-preview"
                   registry={coreRegistry}
                 />
               ) : (
@@ -583,9 +652,12 @@ export function SymbolComposer({
             ) : (
               <CotSymbol
                 cotType={value.cotType}
-                size={112}
+                size={previewSize}
                 theme={theme}
                 themeMode={themeMode}
+                opticalSizing={opticalSizing}
+                detail={detail}
+                idPrefix="composer-preview"
                 registry={coreRegistry}
               />
             )}
@@ -601,6 +673,12 @@ export function SymbolComposer({
               data-fallback={String(renderedPreview.fallback)}
             >
               {renderedPreview.fallback ? 'Fallback' : 'Curated'}
+            </span>
+            <span className="status-badge">
+              Optical: <strong>{opticalSizing ? 'On' : 'Off'}</strong>
+            </span>
+            <span className="status-badge">
+              Detail: <strong>{detail}</strong>
             </span>
             {renderedPreview.dimensions ? (
               <span className="status-badge">

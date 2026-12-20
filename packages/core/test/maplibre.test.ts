@@ -347,6 +347,68 @@ describe('@mil-std-icons/core/maplibre', () => {
       expect(calls[0]?.svg).toContain('width="40"');
       expect(calls[0]?.svg).toContain('height="40"');
     });
+
+    it('forwards opticalSizing and detail options cleanly through renderSymbolToImage, renderSymbolToImageData, and addMilStdImage', async () => {
+      const amplifiedSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.LAND_UNIT,
+        hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.TASK_FORCE_HEADQUARTERS,
+        amplifier: '16',
+        entityCode: '121100',
+        modifier2: '01',
+      });
+
+      const { loadImage } = createMockImageLoader();
+      const { rasterizeImageData } = createMockRasterizer();
+
+      const imgOpticalOn = await renderSymbolToImage(amplifiedSidc, {
+        size: 20,
+        detail: 'full',
+        sets: [landUnitSymbolSet],
+        loadImage,
+      });
+      const imgOpticalOff = await renderSymbolToImage(amplifiedSidc, {
+        size: 20,
+        opticalSizing: false,
+        detail: 'auto',
+        sets: [landUnitSymbolSet],
+        loadImage,
+      });
+
+      expect(imgOpticalOn.rendered.svg).toContain('stroke-width="10.14"');
+      expect(imgOpticalOn.rendered.svg).toContain('data-layer="modifier-2"');
+      expect(imgOpticalOn.rendered.svg).toContain('data-layer="task-force-bracket"');
+      expect(imgOpticalOff.rendered.svg).toContain('stroke-width="4"');
+      expect(imgOpticalOff.rendered.svg).not.toContain('data-layer="modifier-2"');
+      expect(imgOpticalOff.rendered.svg).not.toContain('data-layer="task-force-bracket"');
+      expect(imgOpticalOff.rendered.svg).toContain('data-layer="hq-staff"');
+
+      const dataCompact = await renderSymbolToImageData(amplifiedSidc, {
+        size: 48,
+        detail: 'compact',
+        sets: [landUnitSymbolSet],
+        rasterizeImageData,
+      });
+      expect(dataCompact.rendered.svg).not.toContain('data-layer="modifier-2"');
+      expect(dataCompact.rendered.svg).not.toContain('data-layer="task-force-bracket"');
+      expect(dataCompact.rendered.svg).toContain('data-layer="hq-staff"');
+
+      const map: MapLibreMapLike = {
+        hasImage: vi.fn(() => false),
+        addImage: vi.fn(),
+      };
+      const added = await addMilStdImage(map, 'compact-bn-20', amplifiedSidc, {
+        size: 20,
+        opticalSizing: true,
+        detail: 'auto',
+        pixelRatio: 2,
+        sets: [landUnitSymbolSet],
+        rasterizeImageData,
+      });
+      expect(added.added).toBe(true);
+      expect(added.rendered.svg).toContain('stroke-width="10.14"');
+      expect(added.rendered.svg).not.toContain('data-layer="modifier-2"');
+      expect(added.rendered.svg).not.toContain('data-layer="task-force-bracket"');
+    });
   });
 
   describe('addMilStdImage / registerSymbolImage', () => {

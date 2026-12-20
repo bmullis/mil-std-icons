@@ -604,14 +604,48 @@ describe('CoT non-atom Tactical Markers & renderCotSymbol seam', () => {
     expect(xssLabel.svg).not.toContain('<script>');
   });
 
-  it('supports size, fill, frame, halo, and sidcOptions overrides on renderCotSymbol', () => {
-    const small = renderCotSymbol('b-a-o-tbl', { size: 32, halo: true });
-    const large = renderCotSymbol('b-a-o-tbl', { size: 128, halo: true });
-    assertWellFormedSafeSvgXml(small.svg);
-    assertWellFormedSafeSvgXml(large.svg);
-    expect(large.width).toBeCloseTo(small.width * 4, 1);
-    expect(large.height).toBeCloseTo(small.height * 4, 1);
-    expect(small.svg).toContain('data-layer="marker-halo"');
+  it('supports size, fill, frame, halo, opticalSizing, detail, and sidcOptions overrides on renderCotSymbol', () => {
+    // Linear proportional scaling when opticalSizing: false
+    const smallLinear = renderCotSymbol('b-a-o-tbl', {
+      size: 32,
+      halo: true,
+      opticalSizing: false,
+    });
+    const largeLinear = renderCotSymbol('b-a-o-tbl', {
+      size: 128,
+      halo: true,
+      opticalSizing: false,
+    });
+    assertWellFormedSafeSvgXml(smallLinear.svg);
+    assertWellFormedSafeSvgXml(largeLinear.svg);
+    expect(largeLinear.width).toBeCloseTo(smallLinear.width * 4, 1);
+    expect(largeLinear.height).toBeCloseTo(smallLinear.height * 4, 1);
+    expect(smallLinear.svg).toContain('data-layer="marker-halo"');
+
+    // Default opticalSizing: true boosts small non-atom marker strokes & halos cleanly and converges at 64px+
+    const alert20Optical = renderCotSymbol('b-a-o-tbl', { size: 20, theme: 'low-light' });
+    const alert20Linear = renderCotSymbol('b-a-o-tbl', {
+      size: 20,
+      theme: 'low-light',
+      opticalSizing: false,
+    });
+    const alert64Optical = renderCotSymbol('b-a-o-tbl', { size: 64, theme: 'low-light' });
+    const alert64Linear = renderCotSymbol('b-a-o-tbl', {
+      size: 64,
+      theme: 'low-light',
+      opticalSizing: false,
+    });
+    assertWellFormedSafeSvgXml(alert20Optical.svg);
+    expect(alert20Optical.svg).toContain('stroke-width="10.14"');
+    expect(alert20Linear.svg).toContain('stroke-width="4"');
+    expect(alert20Optical.viewBox.width).toBeGreaterThan(alert20Linear.viewBox.width);
+    expect(alert64Optical.svg).toBe(alert64Linear.svg);
+
+    // Checkpoint 'CP' non-atom marker scales typography optically below 36px
+    const cp24Optical = renderCotSymbol('b-m-p-c', { size: 24 });
+    const cp24Linear = renderCotSymbol('b-m-p-c', { size: 24, opticalSizing: false });
+    expect(cp24Optical.svg).toContain('font-weight="800"');
+    expect(cp24Linear.svg).toContain('font-weight="700"');
 
     const outlineOnly = renderCotSymbol('b-m-p-w', { fill: false, halo: false });
     assertWellFormedSafeSvgXml(outlineOnly.svg);
@@ -621,16 +655,38 @@ describe('CoT non-atom Tactical Markers & renderCotSymbol seam', () => {
     expect(outlineOnly.anchor.y).toBeGreaterThanOrEqual(0);
     expect(outlineOnly.anchor.y).toBeLessThanOrEqual(outlineOnly.height);
 
-    const hqBattalion = renderCotSymbol('a-f-G-U-C-I', {
+    // Atom CoT forwards opticalSizing and detail while preserving full ARIA label
+    const hqBattalionFull = renderCotSymbol('a-f-G-U-C-I', {
+      size: 20,
+      detail: 'full',
       sidcOptions: {
         isHeadquarters: true,
+        isTaskForce: true,
         amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+        modifier2: '01',
       },
     });
-    assertWellFormedSafeSvgXml(hqBattalion.svg);
-    expect(hqBattalion.fallback).toBe(false);
-    expect(hqBattalion.parsed?.isHeadquarters).toBe(true);
-    expect(hqBattalion.parsed?.amplifier).toBe(SIDC_AMPLIFIERS.BATTALION_SQUADRON);
+    const hqBattalionAuto = renderCotSymbol('a-f-G-U-C-I', {
+      size: 20,
+      detail: 'auto',
+      sidcOptions: {
+        isHeadquarters: true,
+        isTaskForce: true,
+        amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+        modifier2: '01',
+      },
+    });
+    assertWellFormedSafeSvgXml(hqBattalionFull.svg);
+    assertWellFormedSafeSvgXml(hqBattalionAuto.svg);
+    expect(hqBattalionFull.fallback).toBe(false);
+    expect(hqBattalionFull.parsed?.isHeadquarters).toBe(true);
+    expect(hqBattalionFull.parsed?.amplifier).toBe(SIDC_AMPLIFIERS.BATTALION_SQUADRON);
+    expect(hqBattalionFull.svg).toContain('data-layer="modifier-2"');
+    expect(hqBattalionFull.svg).toContain('data-layer="task-force-bracket"');
+    expect(hqBattalionAuto.svg).not.toContain('data-layer="modifier-2"');
+    expect(hqBattalionAuto.svg).not.toContain('data-layer="task-force-bracket"');
+    expect(hqBattalionAuto.svg).toContain('data-layer="hq-staff"');
+    expect(hqBattalionAuto.ariaLabel).toBe(hqBattalionFull.ariaLabel);
   });
 
   it('keeps COT_MODULE export intact', () => {

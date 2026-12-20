@@ -1,5 +1,6 @@
 import type { FrameGeometry } from '../renderer/frames.js';
 import type { ConstructionOctagon, FrameContour, FrameSafeZone } from '../renderer/geometry.js';
+import type { DetailLevel, OpticalSizingMetrics } from '../renderer/optical.js';
 import type { ParsedSidc, SidcSymbolSet } from '../sidc/index.js';
 import type { SvgChildNode } from '../svg/index.js';
 import type { ResolvedThemeTokens } from '../themes/index.js';
@@ -12,6 +13,8 @@ export interface IconRenderContext {
   readonly contour: FrameContour;
   readonly octagon: ConstructionOctagon;
   readonly safeZone: FrameSafeZone;
+  readonly detail: DetailLevel;
+  readonly optical: OpticalSizingMetrics;
 }
 
 /** Placement contract for a Main Icon inside a Tactical Symbol Frame. */

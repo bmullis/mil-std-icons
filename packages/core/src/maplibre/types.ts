@@ -75,7 +75,13 @@ export type SvgImageDataRasterizer = (
   height: number,
 ) => Promise<MapLibreStyleImageData> | MapLibreStyleImageData;
 
-/** Options for rasterizing a symbol into an `HTMLImageElement` or `ImageData`-like RGBA buffer. */
+/**
+ * Options for rasterizing a symbol into an `HTMLImageElement` or `ImageData`-like RGBA buffer.
+ *
+ * Inherits all `RenderCotSymbolOptions` (including `size`, `theme`, `opticalSizing` default `true`,
+ * `detail` default `'full'`, `halo`, `strokeWidth`, `idPrefix`, `sets`, `registry`, and `sidcOptions`).
+ * When caching rasterized map sprites by ID, key caches by `(id/sidc, size, theme, opticalSizing, detail)`.
+ */
 export interface MapLibreRasterizeOptions extends Omit<RenderCotSymbolOptions, 'themeMode'> {
   /**
    * Accepted for call-site compatibility when forwarding `RenderSymbolOptions`,
