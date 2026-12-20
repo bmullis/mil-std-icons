@@ -6,7 +6,8 @@ import {
   type IconRenderContext,
   type SymbolSetDefinition,
 } from '../registry/index.js';
-import { describeSidc, type ParsedSidc, parseSidc } from '../sidc/index.js';
+import { formatSidcDescription } from '../sidc/description.js';
+import { type ParsedSidc, parseSidc } from '../sidc/index.js';
 import {
   type SvgChildNode,
   type SvgDocument,
@@ -202,11 +203,7 @@ export function renderSymbol(
 
   const ariaLabel =
     options.ariaLabel ??
-    describeSidc(parsed, {
-      entityNameResolver: registry
-        ? (symbolSet, entityCode) => registry.getEntityName(symbolSet, entityCode)
-        : undefined,
-    });
+    formatSidcDescription(parsed, registry?.getEntityName(parsed.symbolSet, parsed.entityCode));
 
   const bbox = cloneBBox(frame.bbox);
   const children: SvgChildNode[] = [svgTitle(ariaLabel)];

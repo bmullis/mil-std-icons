@@ -31,6 +31,10 @@
       "types": "./dist/maplibre.d.ts",
       "import": "./dist/maplibre.js"
     },
+    "./sets/core": {
+      "types": "./dist/sets/core.d.ts",
+      "import": "./dist/sets/core.js"
+    },
     "./sets/air": {
       "types": "./dist/sets/air.d.ts",
       "import": "./dist/sets/air.js"
