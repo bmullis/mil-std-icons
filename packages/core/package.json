@@ -1,0 +1,77 @@
+{
+  "name": "@mil-std-icons/core",
+  "version": "0.1.0",
+  "description": "Zero-dependency TypeScript and SVG tactical symbology library (MIL-STD-2525D/E & APP-6D/E).",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bmullis/mil-std-icons.git",
+    "directory": "packages/core"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cot": {
+      "types": "./dist/cot.d.ts",
+      "import": "./dist/cot.js"
+    },
+    "./maplibre": {
+      "types": "./dist/maplibre.d.ts",
+      "import": "./dist/maplibre.js"
+    },
+    "./sets/air": {
+      "types": "./dist/sets/air.d.ts",
+      "import": "./dist/sets/air.js"
+    },
+    "./sets/air-missile": {
+      "types": "./dist/sets/air-missile.d.ts",
+      "import": "./dist/sets/air-missile.js"
+    },
+    "./sets/land-unit": {
+      "types": "./dist/sets/land-unit.d.ts",
+      "import": "./dist/sets/land-unit.js"
+    },
+    "./sets/land-equipment": {
+      "types": "./dist/sets/land-equipment.d.ts",
+      "import": "./dist/sets/land-equipment.js"
+    },
+    "./sets/land-installations": {
+      "types": "./dist/sets/land-installations.d.ts",
+      "import": "./dist/sets/land-installations.js"
+    },
+    "./sets/sea-surface": {
+      "types": "./dist/sets/sea-surface.d.ts",
+      "import": "./dist/sets/sea-surface.js"
+    },
+    "./sets/sea-subsurface": {
+      "types": "./dist/sets/sea-subsurface.d.ts",
+      "import": "./dist/sets/sea-subsurface.js"
+    },
+    "./sets/*": {
+      "types": "./dist/sets/*.d.ts",
+      "import": "./dist/sets/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}
