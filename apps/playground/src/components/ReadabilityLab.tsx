@@ -1,6 +1,7 @@
 import {
   buildSidc,
   type CoreSymbolSet,
+  type DetailLevel,
   type SidcAmplifier,
   type SidcHqTaskForceDummy,
   type SidcStandardIdentity,
@@ -31,6 +32,22 @@ export type ReadabilityScale = (typeof READABILITY_SCALES)[number];
 type LabAffiliationId = 'friend' | 'hostile' | 'neutral' | 'unknown';
 type SurfaceCompareMode = 'current' | 'side-by-side';
 type InspectionZoom = 1 | 2;
+type OpticalCompareMode = 'on' | 'off' | 'compare';
+
+const DETAIL_LOD_OPTIONS: ReadonlyArray<{ readonly id: DetailLevel; readonly label: string }> = [
+  { id: 'full', label: 'Full' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'compact', label: 'Compact' },
+];
+
+const OPTICAL_MODE_OPTIONS: ReadonlyArray<{
+  readonly id: OpticalCompareMode;
+  readonly label: string;
+}> = [
+  { id: 'on', label: 'On (Default)' },
+  { id: 'off', label: 'Off (Raw Linear)' },
+  { id: 'compare', label: 'Compare (Off vs On)' },
+];
 
 interface LabAffiliationOption {
   readonly id: LabAffiliationId;
@@ -273,6 +290,8 @@ export const ReadabilityLab = memo(function ReadabilityLab({
   onSelectCot,
 }: ReadabilityLabProps): ReactElement {
   const [affiliation, setAffiliation] = useState<LabAffiliationId>('friend');
+  const [opticalMode, setOpticalMode] = useState<OpticalCompareMode>('on');
+  const [detail, setDetail] = useState<DetailLevel>('full');
   const [surfaceCompare, setSurfaceCompare] = useState<SurfaceCompareMode>('current');
   const [zoom, setZoom] = useState<InspectionZoom>(1);
 
@@ -284,6 +303,11 @@ export const ReadabilityLab = memo(function ReadabilityLab({
   const surfacesToRender: readonly DisplaySurface[] = useMemo(
     () => (surfaceCompare === 'side-by-side' ? DISPLAY_SURFACES.map((s) => s.id) : [surface]),
     [surfaceCompare, surface],
+  );
+
+  const opticalVariantsToRender: readonly boolean[] = useMemo(
+    () => (opticalMode === 'compare' ? [false, true] : [opticalMode === 'on']),
+    [opticalMode],
   );
 
   const resolvedRows = useMemo(() => {
@@ -314,6 +338,8 @@ export const ReadabilityLab = memo(function ReadabilityLab({
       aria-labelledby="readability-lab-heading"
       data-testid="readability-lab"
       data-lab-affiliation={affiliation}
+      data-lab-optical={opticalMode}
+      data-lab-detail={detail}
       data-lab-surface-mode={surfaceCompare}
       data-lab-zoom={zoom}
     >
@@ -321,16 +347,27 @@ export const ReadabilityLab = memo(function ReadabilityLab({
         <div>
           <h2 id="readability-lab-heading">Multi-Scale Readability Lab</h2>
           <p className="panel-subtitle">
-            v0.1 baseline benchmark across <strong>{READABILITY_STRESS_CASES.length}</strong>{' '}
+            Interactive benchmark across <strong>{READABILITY_STRESS_CASES.length}</strong>{' '}
             full-frame, compound, octagon, amplified, and CoT stress-test symbols rendered
             simultaneously at <code>20px</code>, <code>24px</code>, <code>32px</code>,{' '}
-            <code>48px</code>, and <code>64px</code>. Respects the global Theme (
-            <code>{theme}</code>) and Mode (<code>{themeMode}</code>).
+            <code>48px</code>, and <code>64px</code>. Compare automatic <code>opticalSizing</code>{' '}
+            (On vs. Raw Linear) and opt-in <code>detail</code> LOD (<code>full</code> /{' '}
+            <code>auto</code> / <code>compact</code>) across the active Theme (<code>{theme}</code>)
+            and Mode (<code>{themeMode}</code>).
           </p>
         </div>
 
         <div className="lab-meta-badges">
           <span className="status-badge">Scale matrix: {READABILITY_SCALES.join(' · ')} px</span>
+          <span className="status-badge">
+            Optical:{' '}
+            {opticalMode === 'compare'
+              ? 'Off vs On'
+              : opticalMode === 'on'
+                ? 'On (Default)'
+                : 'Off (Linear)'}
+          </span>
+          <span className="status-badge">Detail: {detail}</span>
           <span className="status-badge">
             Surface:{' '}
             {surfaceCompare === 'side-by-side'
@@ -341,6 +378,46 @@ export const ReadabilityLab = memo(function ReadabilityLab({
       </div>
 
       <div className="lab-toolbar" role="toolbar" aria-label="Readability Lab controls">
+        <div className="toolbar-group">
+          <span className="toolbar-label" id="lab-optical-label">
+            Optical Sizing
+          </span>
+          <fieldset className="segmented" aria-labelledby="lab-optical-label">
+            {OPTICAL_MODE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`seg-btn${opticalMode === opt.id ? ' seg-btn--active' : ''}`}
+                aria-pressed={opticalMode === opt.id}
+                data-testid={`lab-optical-${opt.id}`}
+                onClick={() => setOpticalMode(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+
+        <div className="toolbar-group">
+          <span className="toolbar-label" id="lab-detail-label">
+            Detail LOD
+          </span>
+          <fieldset className="segmented" aria-labelledby="lab-detail-label">
+            {DETAIL_LOD_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`seg-btn${detail === opt.id ? ' seg-btn--active' : ''}`}
+                aria-pressed={detail === opt.id}
+                data-testid={`lab-detail-${opt.id}`}
+                onClick={() => setDetail(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+
         <div className="toolbar-group">
           <span className="toolbar-label" id="lab-affiliation-label">
             Affiliation
@@ -476,43 +553,68 @@ export const ReadabilityLab = memo(function ReadabilityLab({
                         surfaceCompare === 'side-by-side' ? ' lab-swatch-strip--compare' : ''
                       }`}
                     >
-                      {surfacesToRender.map((surfId) => (
-                        <div
-                          key={surfId}
-                          className={`lab-swatch${zoom === 2 ? ' lab-swatch--zoom-2x' : ''}`}
-                          data-surface={surfId}
-                          data-scale={scale}
-                          data-testid="readability-swatch"
-                          data-swatch-surface={surfId}
-                        >
-                          <div className="lab-swatch__canvas">
-                            <div className="lab-swatch__zoom-box">
-                              {item.kind === 'mil-std' && sidc !== undefined ? (
-                                <TacSymbol
-                                  sidc={sidc}
-                                  size={scale}
-                                  theme={theme}
-                                  themeMode={themeMode}
-                                  registry={coreRegistry}
-                                />
-                              ) : (
-                                <CotSymbol
-                                  cotType={item.kind === 'cot-marker' ? item.cotType : 'b-a-o-tbl'}
-                                  size={scale}
-                                  theme={theme}
-                                  themeMode={themeMode}
-                                  registry={coreRegistry}
-                                />
-                              )}
+                      {surfacesToRender.map((surfId) =>
+                        opticalVariantsToRender.map((isOptical) => {
+                          const variantKey = `${surfId}-${isOptical ? 'on' : 'off'}`;
+                          const idPrefix = `lab-${item.id}-${scale}-${variantKey}`;
+                          const swatchLabel =
+                            surfaceCompare === 'side-by-side' && opticalMode === 'compare'
+                              ? `${SIDE_BY_SIDE_SURFACE_LABELS[surfId]} · ${isOptical ? 'Optical' : 'Linear'}`
+                              : surfaceCompare === 'side-by-side'
+                                ? SIDE_BY_SIDE_SURFACE_LABELS[surfId]
+                                : opticalMode === 'compare'
+                                  ? isOptical
+                                    ? 'Optical'
+                                    : 'Linear'
+                                  : undefined;
+
+                          return (
+                            <div
+                              key={variantKey}
+                              className={`lab-swatch${zoom === 2 ? ' lab-swatch--zoom-2x' : ''}`}
+                              data-surface={surfId}
+                              data-scale={scale}
+                              data-optical={String(isOptical)}
+                              data-detail={detail}
+                              data-testid="readability-swatch"
+                              data-swatch-surface={surfId}
+                            >
+                              <div className="lab-swatch__canvas">
+                                <div className="lab-swatch__zoom-box">
+                                  {item.kind === 'mil-std' && sidc !== undefined ? (
+                                    <TacSymbol
+                                      sidc={sidc}
+                                      size={scale}
+                                      theme={theme}
+                                      themeMode={themeMode}
+                                      opticalSizing={isOptical}
+                                      detail={detail}
+                                      idPrefix={idPrefix}
+                                      registry={coreRegistry}
+                                    />
+                                  ) : (
+                                    <CotSymbol
+                                      cotType={
+                                        item.kind === 'cot-marker' ? item.cotType : 'b-a-o-tbl'
+                                      }
+                                      size={scale}
+                                      theme={theme}
+                                      themeMode={themeMode}
+                                      opticalSizing={isOptical}
+                                      detail={detail}
+                                      idPrefix={idPrefix}
+                                      registry={coreRegistry}
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                              {swatchLabel !== undefined ? (
+                                <span className="lab-swatch__label">{swatchLabel}</span>
+                              ) : null}
                             </div>
-                          </div>
-                          {surfaceCompare === 'side-by-side' ? (
-                            <span className="lab-swatch__label">
-                              {SIDE_BY_SIDE_SURFACE_LABELS[surfId]}
-                            </span>
-                          ) : null}
-                        </div>
-                      ))}
+                          );
+                        }),
+                      )}
                     </div>
                   </td>
                 ))}

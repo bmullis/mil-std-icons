@@ -284,6 +284,70 @@ describe('<TacSymbol />', () => {
       }),
     ).toThrow(RangeError);
   });
+
+  it('forwards opticalSizing, detail, and idPrefix without leaking them onto DOM <svg> attributes', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const amphibSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.LAND_UNIT,
+        hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.TASK_FORCE_HEADQUARTERS,
+        amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+        entityCode: '121101',
+        modifier2: '01',
+      });
+
+      const opticalOnFull = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: amphibSidc,
+          size: 20,
+          opticalSizing: true,
+          detail: 'full',
+          idPrefix: 'map-unit-1',
+          sets: [landUnitSymbolSet],
+        }),
+      );
+      const opticalOffAuto = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: amphibSidc,
+          size: 20,
+          opticalSizing: false,
+          detail: 'auto',
+          idPrefix: 'map-unit-2',
+          sets: [landUnitSymbolSet],
+        }),
+      );
+
+      // Verify optical sizing, LOD, and idPrefix took effect
+      expect(opticalOnFull).toContain('stroke-width="10.14"');
+      expect(opticalOnFull).toContain('data-layer="modifier-2"');
+      expect(opticalOnFull).toContain('data-layer="task-force-bracket"');
+      expect(opticalOnFull).toContain('id="msi-fc-map-unit-1-land-unit-friend-');
+
+      expect(opticalOffAuto).toContain('stroke-width="4"');
+      expect(opticalOffAuto).not.toContain('data-layer="modifier-2"');
+      expect(opticalOffAuto).not.toContain('data-layer="task-force-bracket"');
+      expect(opticalOffAuto).toContain('data-layer="hq-staff"');
+      expect(opticalOffAuto).toContain('id="msi-fc-map-unit-2-land-unit-friend-');
+
+      // Full ARIA description preserved under LOD
+      const labelMatchFull = /aria-label="([^"]+)"/.exec(opticalOnFull);
+      const labelMatchAuto = /aria-label="([^"]+)"/.exec(opticalOffAuto);
+      expect(labelMatchAuto?.[1]).toBe(labelMatchFull?.[1]);
+
+      // Non-SVG props must NOT leak onto the rendered <svg> element
+      expect(opticalOnFull).not.toContain('opticalSizing');
+      expect(opticalOnFull).not.toContain('idPrefix');
+      expect(opticalOnFull).not.toMatch(/\bdetail="/);
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });
 
 describe('<CotSymbol />', () => {
@@ -384,5 +448,57 @@ describe('<CotSymbol />', () => {
     expect(xssHtml).toContain('role="img"');
     expect(xssHtml).not.toContain('<script>');
     expect(xssHtml).not.toContain('<img ');
+  });
+
+  it('forwards opticalSizing, detail, and idPrefix on <CotSymbol /> without leaking props', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const markerOptical = renderToStaticMarkup(
+        createElement(CotSymbol, {
+          cotType: 'b-a-o-tbl',
+          size: 20,
+          opticalSizing: true,
+        }),
+      );
+      const markerLinear = renderToStaticMarkup(
+        createElement(CotSymbol, {
+          cotType: 'b-a-o-tbl',
+          size: 20,
+          opticalSizing: false,
+        }),
+      );
+      expect(markerOptical).toContain('stroke-width="10.14"');
+      expect(markerLinear).toContain('stroke-width="4"');
+      expect(markerOptical).not.toContain('opticalSizing');
+
+      const atomCompact = renderToStaticMarkup(
+        createElement(CotSymbol, {
+          cotType: 'a-f-G-U-C-I',
+          size: 48,
+          detail: 'compact',
+          idPrefix: 'cot-card-1',
+          sidcOptions: {
+            isHeadquarters: true,
+            isTaskForce: true,
+            amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+            modifier2: '01',
+          },
+        }),
+      );
+      expect(atomCompact).not.toContain('data-layer="modifier-2"');
+      expect(atomCompact).not.toContain('data-layer="task-force-bracket"');
+      expect(atomCompact).toContain('data-layer="hq-staff"');
+      expect(atomCompact).toContain('Battalion');
+      expect(atomCompact).not.toContain('idPrefix');
+      expect(atomCompact).not.toMatch(/\bdetail="/);
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 });

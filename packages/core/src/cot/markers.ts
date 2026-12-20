@@ -1,4 +1,13 @@
 import { BASE_NOMINAL_SIZE, padBBox } from '../renderer/geometry.js';
+import {
+  applyOpticalSizingToTokens,
+  assertValidDetailLevel,
+  assertValidOpticalSizing,
+  computeOpticalSizing,
+  resolveOpticalFontSize,
+  resolveOpticalFontWeight,
+  resolveOpticalIconStrokeWidth,
+} from '../renderer/optical.js';
 import type { AnchorPoint, ViewBox } from '../renderer/render.js';
 import {
   type SvgAttributes,
@@ -71,7 +80,7 @@ function glyphStroke(tokens: ResolvedThemeTokens, scale = 0.9): SvgAttributes {
   return {
     fill: 'none',
     stroke: tokens.iconColor,
-    'stroke-width': roundStroke(tokens.strokeWidth * scale),
+    'stroke-width': resolveOpticalIconStrokeWidth(tokens, scale),
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   };
@@ -287,8 +296,8 @@ const MARKER_DEFINITIONS: readonly CotTacticalMarkerDefinition[] = [
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
         'font-family': 'sans-serif',
-        'font-size': 28,
-        'font-weight': 700,
+        'font-size': resolveOpticalFontSize(28, tokens),
+        'font-weight': resolveOpticalFontWeight(700, tokens),
         fill: tokens.iconColor,
       }),
     ],
@@ -462,9 +471,12 @@ export function renderTacticalMarker(
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
     throw new RangeError(`Invalid size ${String(size)}: expected a finite number > 0.`);
   }
+  assertValidOpticalSizing(options.opticalSizing);
+  assertValidDetailLevel(options.detail);
 
   const theme: ThemeName | ThemePalette = options.theme ?? 'standard';
   const themeMode: ThemeMode = options.themeMode ?? 'resolved';
+  const opticalSizing = options.opticalSizing ?? true;
   const showFill = options.fill ?? true;
   const showFrame = options.frame ?? true;
 
@@ -474,10 +486,17 @@ export function renderTacticalMarker(
       : resolveTacticalMarkerDefinition(parsedCot.normalized);
 
   const { definition, isFallback } = resolved;
-  const tokens = resolveThemeTokens(theme, themeMode, definition.paletteKey, {
+  const baseTokens = resolveThemeTokens(theme, themeMode, definition.paletteKey, {
     halo: options.halo,
     strokeWidth: options.strokeWidth,
   });
+  const optical = computeOpticalSizing(
+    size,
+    baseTokens.strokeWidth,
+    baseTokens.haloWidth,
+    opticalSizing,
+  );
+  const tokens = applyOpticalSizingToTokens(baseTokens, optical);
 
   const defaultLabel = isFallback
     ? parsedCot !== undefined

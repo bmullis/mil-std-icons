@@ -6,13 +6,15 @@ import type {
   ModifierIconDefinition,
 } from './registry/types.js';
 import { BASE_CENTER_X, BASE_CENTER_Y } from './renderer/geometry.js';
+import {
+  resolveOpticalFineStrokeWidth,
+  resolveOpticalFontSize,
+  resolveOpticalFontWeight,
+  resolveOpticalIconStrokeWidth,
+} from './renderer/optical.js';
 import { formatSvgNumber, svgLine, svgPath, svgTextElement } from './svg/builders.js';
 import type { SvgAttributes, SvgElementNode } from './svg/types.js';
 import type { ResolvedThemeTokens } from './themes/types.js';
-
-function roundStroke(value: number): number {
-  return Math.round(value * 100) / 100;
-}
 
 function roundCoord(value: number): number {
   const rounded = Math.round(value * 100) / 100;
@@ -31,7 +33,7 @@ export function fullFrameStroke(tokens: ResolvedThemeTokens, strokeWidth?: numbe
   return {
     fill: 'none',
     stroke: tokens.iconColor,
-    'stroke-width': roundStroke(strokeWidth ?? tokens.strokeWidth * 0.78),
+    'stroke-width': resolveOpticalIconStrokeWidth(tokens, 0.78, strokeWidth),
     'stroke-linecap': 'butt',
     'stroke-linejoin': 'round',
   };
@@ -42,7 +44,7 @@ export function mainStroke(tokens: ResolvedThemeTokens, scale = 0.75): SvgAttrib
   return {
     fill: 'none',
     stroke: tokens.iconColor,
-    'stroke-width': roundStroke(tokens.strokeWidth * scale),
+    'stroke-width': resolveOpticalIconStrokeWidth(tokens, scale),
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   };
@@ -53,7 +55,7 @@ export function fineStroke(tokens: ResolvedThemeTokens, scale = 0.58): SvgAttrib
   return {
     fill: 'none',
     stroke: tokens.iconColor,
-    'stroke-width': roundStroke(tokens.strokeWidth * scale),
+    'stroke-width': resolveOpticalFineStrokeWidth(tokens, scale),
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
   };
@@ -72,7 +74,7 @@ export function solidStroked(tokens: ResolvedThemeTokens, scale = 0.45): SvgAttr
   return {
     fill: tokens.iconColor,
     stroke: tokens.iconColor,
-    'stroke-width': roundStroke(tokens.strokeWidth * scale),
+    'stroke-width': resolveOpticalIconStrokeWidth(tokens, scale),
     'stroke-linejoin': 'round',
   };
 }
@@ -91,8 +93,8 @@ export function mainText(
     'text-anchor': 'middle',
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
-    'font-size': fontSize,
-    'font-weight': 800,
+    'font-size': resolveOpticalFontSize(fontSize, tokens),
+    'font-weight': resolveOpticalFontWeight(800, tokens),
     ...(text.length >= 3 ? { 'letter-spacing': -0.5 } : {}),
     fill: tokens.iconColor,
     ...extraAttrs,
@@ -128,8 +130,8 @@ export function mod1Text(
     'text-anchor': 'middle',
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
-    'font-size': fontSize,
-    'font-weight': 800,
+    'font-size': resolveOpticalFontSize(fontSize, tokens),
+    'font-weight': resolveOpticalFontWeight(800, tokens),
     fill: tokens.iconColor,
     ...extraAttrs,
   });
@@ -148,8 +150,8 @@ export function mod2Text(
     'text-anchor': 'middle',
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
-    'font-size': fontSize,
-    'font-weight': 800,
+    'font-size': resolveOpticalFontSize(fontSize, tokens),
+    'font-weight': resolveOpticalFontWeight(800, tokens),
     fill: tokens.iconColor,
     ...extraAttrs,
   });

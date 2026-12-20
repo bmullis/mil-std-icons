@@ -1,4 +1,5 @@
 import type {
+  DetailLevel,
   IconRegistry,
   ParsedSidc,
   SymbolSetDefinition,
@@ -36,6 +37,21 @@ export interface SymbolComponentBaseProps
   readonly halo?: boolean | number;
   /** Overrides the base frame stroke width in base coordinate units (`> 0`). */
   readonly strokeWidth?: number;
+  /**
+   * Enables smooth non-linear optical stroke, halo, and typography compensation below `64px`
+   * (default: `true`). Pass `false` for strictly linear proportional vector scaling.
+   */
+  readonly opticalSizing?: boolean;
+  /**
+   * Opt-in level-of-detail simplification mode (`'full'` default, `'auto'`, or `'compact'`).
+   * Generated `aria-label` and `<title>` always preserve the complete SIDC description.
+   */
+  readonly detail?: DetailLevel;
+  /**
+   * Optional ASCII prefix (`[a-zA-Z0-9_-]+`) scoped into generated `<clipPath>` IDs when
+   * rendering full-frame clipped icons, preventing duplicate DOM IDs across multiple instances.
+   */
+  readonly idPrefix?: string;
   /** Whether to draw the diagonal X cross-out on Destroyed (`status === '4'`) symbols (default: `true`). */
   readonly destroyedCrossOut?: boolean;
   /** Anchor convention when an HQ staff is present (`'staff-tip'` default, or `'center'`). */
