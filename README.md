@@ -5,6 +5,8 @@
 Built for modern browsers, React and SSR web frameworks, and WebGL map engines such as MapLibre GL.
 
 [![CI](https://github.com/bmullis/mil-std-icons/actions/workflows/ci.yml/badge.svg)](https://github.com/bmullis/mil-std-icons/actions/workflows/ci.yml)
+[![npm: @mil-std-icons/core](https://img.shields.io/npm/v/%40mil-std-icons%2Fcore?label=%40mil-std-icons%2Fcore)](https://www.npmjs.com/package/@mil-std-icons/core)
+[![npm: @mil-std-icons/react](https://img.shields.io/npm/v/%40mil-std-icons%2Freact?label=%40mil-std-icons%2Freact)](https://www.npmjs.com/package/@mil-std-icons/react)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 ![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-3178C6.svg)
 ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)
