@@ -14,6 +14,7 @@ import {
   THEME_OPTIONS,
 } from './catalog-data.js';
 import { MapLibreDemo } from './components/MapLibreDemo.js';
+import { ReadabilityLab } from './components/ReadabilityLab.js';
 import { SymbolCatalog } from './components/SymbolCatalog.js';
 import { type ComposerState, SymbolComposer } from './components/SymbolComposer.js';
 
@@ -89,8 +90,9 @@ export function App(): ReactElement {
         </div>
 
         <nav className="top-bar__nav" aria-label="Playground sections">
-          <a href="#catalog">Catalog</a>
           <a href="#composer">Composer</a>
+          <a href="#readability-lab">Readability Lab</a>
+          <a href="#catalog">Catalog</a>
           <a href="#maplibre-demo">MapLibre GL</a>
         </nav>
 
@@ -173,6 +175,14 @@ export function App(): ReactElement {
           surface={surface}
           value={composerState}
           onChange={setComposerState}
+        />
+
+        <ReadabilityLab
+          theme={theme}
+          themeMode={themeMode}
+          surface={surface}
+          onSelectMilStd={handleSelectMilStd}
+          onSelectCot={handleSelectCot}
         />
 
         <SymbolCatalog

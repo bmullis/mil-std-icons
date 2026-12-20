@@ -524,4 +524,187 @@ test.describe('MIL-STD Icons Playground', () => {
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
+
+  test('renders Multi-Scale Readability Lab across 20 stress-test symbols at 20px–64px with controls and captures baseline artifact', async ({
+    page,
+  }, testInfo) => {
+    const { consoleErrors, pageErrors } = attachErrorCollectors(page);
+
+    await page.goto('/');
+    await expect(page.getByTestId('maplibre-demo')).toHaveAttribute(
+      'data-maplibre-status',
+      'ready',
+      { timeout: 15_000 },
+    );
+
+    const lab = page.getByTestId('readability-lab');
+    await lab.scrollIntoViewIfNeeded();
+    await expect(lab).toBeVisible();
+
+    // 20 stress-test symbols × 5 scales (20, 24, 32, 48, 64) = 100 scale cells & 100 SVGs
+    await expect(lab.getByTestId('readability-row')).toHaveCount(20);
+    await expect(lab.getByTestId('readability-cell')).toHaveCount(100);
+    await expect(lab.locator('svg[role="img"]')).toHaveCount(100);
+
+    // Verify all 5 scales are rendered for Amphibious Infantry with strictly increasing rendered widths
+    const scaleAudit = await page.evaluate(() => {
+      const scales = [20, 24, 32, 48, 64];
+      const widths: number[] = [];
+      for (const scale of scales) {
+        const svg = document.querySelector<SVGSVGElement>(
+          `[data-testid="readability-cell"][data-case-id="amphibious-infantry"][data-scale="${scale}"] svg[role="img"]`,
+        );
+        if (!svg) return { ok: false, widths, reason: `Missing SVG at ${scale}px` };
+        widths.push(Number(svg.getAttribute('width') ?? 0));
+      }
+      for (let i = 1; i < widths.length; i += 1) {
+        if ((widths[i] ?? 0) <= (widths[i - 1] ?? 0)) {
+          return { ok: false, widths, reason: 'Rendered widths did not increase monotonically' };
+        }
+      }
+      return { ok: true, widths, reason: '' };
+    });
+    expect(scaleAudit.ok, scaleAudit.reason).toBe(true);
+
+    // Audit every SVG in the Readability Lab for ARIA, non-zero bbox, and unclipped viewBox
+    const labSvgAudit = await page.evaluate(() => {
+      const svgs = Array.from(
+        document.querySelectorAll<SVGSVGElement>('[data-testid="readability-lab"] svg[role="img"]'),
+      );
+      const failures: string[] = [];
+
+      for (const svg of svgs) {
+        const id =
+          svg.getAttribute('data-sidc') ?? svg.getAttribute('data-marker') ?? 'unknown-lab-svg';
+        const ariaLabel = svg.getAttribute('aria-label') ?? '';
+        const title = svg.querySelector('title')?.textContent ?? '';
+        if (ariaLabel.trim().length === 0) {
+          failures.push(`${id}: missing aria-label`);
+          continue;
+        }
+        if (title.trim().length === 0) {
+          failures.push(`${id}: missing <title>`);
+          continue;
+        }
+        const vb = (svg.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
+        const [vbX, vbY, vbW, vbH] = vb;
+        if (
+          vb.length !== 4 ||
+          vbX === undefined ||
+          vbY === undefined ||
+          vbW === undefined ||
+          vbH === undefined ||
+          vbW <= 0 ||
+          vbH <= 0
+        ) {
+          failures.push(`${id}: invalid viewBox`);
+          continue;
+        }
+        const bbox = svg.getBBox();
+        if (bbox.width <= 0 || bbox.height <= 0) {
+          failures.push(`${id}: zero bbox`);
+          continue;
+        }
+        const tol = 1.5;
+        if (
+          bbox.x < vbX - tol ||
+          bbox.y < vbY - tol ||
+          bbox.x + bbox.width > vbX + vbW + tol ||
+          bbox.y + bbox.height > vbY + vbH + tol
+        ) {
+          failures.push(`${id}: clipped bbox outside viewBox`);
+        }
+      }
+      return { total: svgs.length, failures };
+    });
+    expect(labSvgAudit.total).toBe(100);
+    expect(labSvgAudit.failures).toEqual([]);
+
+    // Verify Affiliation switcher updates MIL-STD SIDCs across Friend, Hostile, Neutral, Unknown
+    await page.getByTestId('lab-affiliation-hostile').click();
+    await expect(lab).toHaveAttribute('data-lab-affiliation', 'hostile');
+    await expect(
+      lab.locator(
+        '[data-testid="readability-cell"][data-case-id="infantry"][data-scale="32"] svg[role="img"]',
+      ),
+    ).toHaveAttribute('data-sidc', '10061000001211000000');
+
+    await page.getByTestId('lab-affiliation-unknown').click();
+    await expect(
+      lab.locator(
+        '[data-testid="readability-cell"][data-case-id="infantry"][data-scale="32"] svg[role="img"]',
+      ),
+    ).toHaveAttribute('data-sidc', '10011000001211000000');
+
+    await page.getByTestId('lab-affiliation-friend').click();
+
+    // Verify Side-by-Side surface comparison renders Light, Dark TOC, and Night NVG per cell (300 swatches)
+    await page.getByTestId('lab-surface-side-by-side').click();
+    await expect(lab).toHaveAttribute('data-lab-surface-mode', 'side-by-side');
+    await expect(lab.getByTestId('readability-swatch')).toHaveCount(300);
+    await expect(lab.locator('[data-swatch-surface="light"]')).toHaveCount(100);
+    await expect(lab.locator('[data-swatch-surface="dark"]')).toHaveCount(100);
+    await expect(lab.locator('[data-swatch-surface="low-light-toc"]')).toHaveCount(100);
+
+    await page.getByTestId('lab-surface-current').click();
+    await expect(lab.getByTestId('readability-swatch')).toHaveCount(100);
+
+    // Verify 2x inspection loupe toggle keeps even tall 48px-64px HQ symbols strictly inside their swatch box
+    await page.getByTestId('lab-zoom-2x').click();
+    await expect(lab).toHaveAttribute('data-lab-zoom', '2');
+    const loupeOverflow = await page.evaluate(() => {
+      const swatches = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-testid="readability-lab"] [data-testid="readability-swatch"]',
+        ),
+      );
+      const failures: string[] = [];
+      for (const swatch of swatches) {
+        const svg = swatch.querySelector<SVGSVGElement>('svg[role="img"]');
+        if (!svg) continue;
+        const swatchRect = swatch.getBoundingClientRect();
+        const svgRect = svg.getBoundingClientRect();
+        const tol = 1.5;
+        if (
+          svgRect.left < swatchRect.left - tol ||
+          svgRect.right > swatchRect.right + tol ||
+          svgRect.top < swatchRect.top - tol ||
+          svgRect.bottom > swatchRect.bottom + tol
+        ) {
+          const scale = swatch.getAttribute('data-scale') ?? '?';
+          const id = svg.getAttribute('data-sidc') ?? svg.getAttribute('data-marker') ?? 'unknown';
+          failures.push(`${id}@${scale}px overflowed 2x swatch`);
+        }
+      }
+      return failures;
+    });
+    expect(loupeOverflow).toEqual([]);
+
+    await page.getByTestId('lab-zoom-1x').click();
+    await expect(lab).toHaveAttribute('data-lab-zoom', '1');
+
+    await page.getByTestId('theme-btn-low-light').click();
+    await page.getByTestId('mode-btn-css-vars').click();
+    const labCssVarMarkup = await lab
+      .locator(
+        '[data-testid="readability-cell"][data-case-id="amphibious-infantry"][data-scale="24"] svg[role="img"]',
+      )
+      .evaluate((el) => el.outerHTML);
+    expect(labCssVarMarkup).toContain('var(--msi-');
+
+    // Reset to Standard + Resolved + Dark TOC for deterministic multi-scale baseline artifact
+    await page.getByTestId('theme-btn-standard').click();
+    await page.getByTestId('mode-btn-resolved').click();
+    await page.getByTestId('surface-btn-dark').click();
+
+    const baselinePath = testInfo.outputPath('readability-lab-baseline.png');
+    await lab.screenshot({ path: baselinePath });
+    await testInfo.attach('readability-lab-baseline.png', {
+      path: baselinePath,
+      contentType: 'image/png',
+    });
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });
