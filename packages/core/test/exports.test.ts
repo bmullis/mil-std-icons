@@ -7,6 +7,7 @@ import { PACKAGE_NAME } from '../src/index.js';
 import { MAPLIBRE_MODULE } from '../src/maplibre.js';
 import { airSymbolSet } from '../src/sets/air.js';
 import { airMissileSymbolSet } from '../src/sets/air-missile.js';
+import { coreSymbolSets } from '../src/sets/core.js';
 import { landEquipmentSymbolSet } from '../src/sets/land-equipment.js';
 import { landInstallationsSymbolSet } from '../src/sets/land-installations.js';
 import { landUnitSymbolSet } from '../src/sets/land-unit.js';
@@ -35,7 +36,7 @@ describe('@mil-std-icons/core entrypoints', () => {
     expect(MAPLIBRE_MODULE).toBe('@mil-std-icons/core/maplibre');
   });
 
-  it('exports all 7 v0.1 Core Tactical Pack symbol set stubs', () => {
+  it('exports all 7 v0.1 Core Tactical Pack symbol sets individually and via sets/core', () => {
     const sets = [
       airSymbolSet,
       airMissileSymbolSet,
@@ -55,6 +56,10 @@ describe('@mil-std-icons/core entrypoints', () => {
       '30:sea-surface',
       '35:sea-subsurface',
     ]);
+    expect(coreSymbolSets).toEqual(sets);
+    for (const set of coreSymbolSets) {
+      expect(Object.keys(set.entities ?? {}).length).toBeGreaterThan(0);
+    }
   });
 
   it('enforces zero runtime dependencies and dual-license ESM package invariants', () => {
@@ -71,6 +76,7 @@ describe('@mil-std-icons/core entrypoints', () => {
         '.',
         './cot',
         './maplibre',
+        './sets/core',
         './sets/air',
         './sets/air-missile',
         './sets/land-unit',

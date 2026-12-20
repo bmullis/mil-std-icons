@@ -737,6 +737,23 @@ describe('20-digit SIDC parser, validator, builder, and ARIA descriptions', () =
             set === '10' && code === '999999' ? 'Custom Recon' : undefined,
         }),
       ).toBe('Friendly Custom Recon Unit');
+
+      // Empty or whitespace-only custom resolver strings fall back cleanly
+      expect(
+        describeSidc(parsed.value, {
+          entityNameResolver: () => '',
+        }),
+      ).toBe('Friendly Land Unit');
+      expect(
+        describeSidc(parsed.value, {
+          entityNameResolver: () => '   ',
+        }),
+      ).toBe('Friendly Land Unit');
+      expect(
+        describeSidc(buildSidc({ symbolSet: '10', entityCode: '121100' }), {
+          entityNameResolver: () => '',
+        }),
+      ).toBe('Friendly Infantry Unit');
     });
 
     it('returns a safe fallback label for invalid strings or malformed objects without throwing', () => {

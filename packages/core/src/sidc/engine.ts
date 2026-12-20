@@ -11,20 +11,16 @@ import {
   isValidStandardIdentity,
   isValidSymbolSet,
   resolveEffectiveIdentity,
-  SIDC_AMPLIFIER_ARIA_LABELS,
   SIDC_AMPLIFIERS,
   SIDC_CONTEXTS,
-  SIDC_EFFECTIVE_IDENTITY_LABELS,
   SIDC_FIELD_SPANS,
   SIDC_HQ_TASK_FORCE_DUMMY,
   SIDC_LENGTH,
   SIDC_STANDARD_IDENTITIES,
-  SIDC_STATUS_ARIA_QUALIFIERS,
   SIDC_STATUSES,
-  SIDC_SYMBOL_SET_FALLBACK_NOUNS,
-  SIDC_SYMBOL_SETS,
   SIDC_VERSIONS,
 } from './constants.js';
+import { formatSidcDescription } from './description.js';
 import { getCoreEntityName } from './entities.js';
 import type {
   BuildSidcInput,
@@ -46,7 +42,6 @@ import type {
 const ASCII_DIGITS_RE = /^[0-9]+$/;
 const TWO_ASCII_DIGITS_RE = /^[0-9]{2}$/;
 const SIX_ASCII_DIGITS_RE = /^[0-9]{6}$/;
-const LAND_UNIT_SELF_NAMED_SUFFIX_RE = /\b(?:Unit|Headquarters|Forces|Police|Facility)$/i;
 const UNKNOWN_SYMBOL_LABEL = 'Unknown Tactical Symbol';
 
 function isAsciiDigit(charCode: number): boolean {
@@ -482,82 +477,12 @@ export function describeSidc(
     return UNKNOWN_SYMBOL_LABEL;
   }
 
-  const effectiveIdentity = resolveEffectiveIdentity(parsed.context, parsed.standardIdentity);
-  const identityLabel = SIDC_EFFECTIVE_IDENTITY_LABELS[effectiveIdentity];
-
-  const customEntityName = options?.entityNameResolver?.(parsed.symbolSet, parsed.entityCode);
+  const rawCustomEntityName = options?.entityNameResolver?.(parsed.symbolSet, parsed.entityCode);
+  const customEntityName =
+    rawCustomEntityName !== undefined && rawCustomEntityName.trim().length > 0
+      ? rawCustomEntityName.trim()
+      : undefined;
   const resolvedEntity = customEntityName ?? getCoreEntityName(parsed.symbolSet, parsed.entityCode);
 
-  const amplifierCategory = getAmplifierCategory(parsed.amplifier);
-  const amplifierAria = (
-    SIDC_AMPLIFIER_ARIA_LABELS as Readonly<Record<string, string | undefined>>
-  )[parsed.amplifier];
-
-  let nounPhrase: string;
-  if (resolvedEntity !== undefined) {
-    if (parsed.symbolSet === SIDC_SYMBOL_SETS.LAND_UNIT) {
-      if (amplifierCategory === 'echelon' && amplifierAria !== undefined) {
-        nounPhrase = `${resolvedEntity} ${amplifierAria}`;
-      } else if (LAND_UNIT_SELF_NAMED_SUFFIX_RE.test(resolvedEntity)) {
-        nounPhrase = resolvedEntity;
-      } else {
-        nounPhrase = `${resolvedEntity} Unit`;
-      }
-    } else if (amplifierCategory === 'echelon' && amplifierAria !== undefined) {
-      nounPhrase = `${resolvedEntity} ${amplifierAria}`;
-    } else {
-      nounPhrase = resolvedEntity;
-    }
-  } else {
-    const fallbackNoun = SIDC_SYMBOL_SET_FALLBACK_NOUNS[parsed.symbolSet];
-    if (amplifierCategory === 'echelon' && amplifierAria !== undefined) {
-      nounPhrase = `${fallbackNoun} ${amplifierAria}`;
-    } else {
-      nounPhrase = fallbackNoun;
-    }
-  }
-
-  const suffixParts: string[] = [];
-  if (amplifierCategory === 'leadership' && amplifierAria !== undefined) {
-    suffixParts.push(amplifierAria);
-  }
-
-  const hqFlags = decodeHqTaskForceDummy(parsed.hqTaskForceDummy);
-  if (hqFlags.isFeintDummy) {
-    suffixParts.push('Feint/Dummy');
-  }
-  if (hqFlags.isTaskForce) {
-    suffixParts.push('Task Force');
-  }
-  if (hqFlags.isHeadquarters) {
-    suffixParts.push('HQ');
-  }
-
-  if (suffixParts.length > 0) {
-    nounPhrase = `${nounPhrase} ${suffixParts.join(' ')}`;
-  }
-
-  const parentheticals: string[] = [];
-  if (
-    (amplifierCategory === 'mobility' || amplifierCategory === 'towed-array') &&
-    amplifierAria !== undefined
-  ) {
-    parentheticals.push(amplifierAria);
-  }
-
-  const statusQualifier = SIDC_STATUS_ARIA_QUALIFIERS[parsed.status];
-  if (statusQualifier !== undefined) {
-    parentheticals.push(statusQualifier);
-  }
-
-  if (parsed.context === SIDC_CONTEXTS.EXERCISE) {
-    parentheticals.push('Exercise');
-  } else if (parsed.context === SIDC_CONTEXTS.SIMULATION) {
-    parentheticals.push('Simulation');
-  }
-
-  const baseDescription = `${identityLabel} ${nounPhrase}`;
-  return parentheticals.length > 0
-    ? `${baseDescription} (${parentheticals.join(', ')})`
-    : baseDescription;
+  return formatSidcDescription(parsed, resolvedEntity);
 }
