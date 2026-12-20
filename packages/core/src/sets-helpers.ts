@@ -19,7 +19,8 @@ function roundCoord(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function resolveFullFrameStroke(tokens: ResolvedThemeTokens, strokeWidth?: number): SvgAttributes {
+/** Stroke attributes for edge-attached full-frame paths (`stroke-linecap: butt`). */
+export function fullFrameStroke(tokens: ResolvedThemeTokens, strokeWidth?: number): SvgAttributes {
   if (strokeWidth !== undefined) {
     if (typeof strokeWidth !== 'number' || !Number.isFinite(strokeWidth) || strokeWidth <= 0) {
       throw new RangeError(
@@ -76,12 +77,13 @@ export function solidStroked(tokens: ResolvedThemeTokens, scale = 0.45): SvgAttr
   };
 }
 
-/** Centered uppercase military lettering strictly inside `FRAME_SAFE_ZONE.mainIcon`. */
+/** Centered uppercase military lettering inside the Construction Octagon. */
 export function mainText(
   text: string,
   tokens: ResolvedThemeTokens,
   y = 100,
   fontSize = 15,
+  extraAttrs?: SvgAttributes,
 ): SvgElementNode {
   return svgTextElement(text, {
     x: 100,
@@ -90,44 +92,66 @@ export function mainText(
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
     'font-size': fontSize,
-    'font-weight': 700,
+    'font-weight': 800,
+    ...(text.length >= 3 ? { 'letter-spacing': -0.5 } : {}),
     fill: tokens.iconColor,
+    ...extraAttrs,
   });
 }
 
-/** Centered Sector 1 Modifier text strictly inside `FRAME_SAFE_ZONE.modifier1` (`[86,114] x [58,70]`). */
+function resolveSectorFontSize(label: string, regionWidth: number, explicit?: number): number {
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  if (label.length <= 1) return 12;
+  if (label.length === 2) return regionWidth >= 30 ? 11.5 : 11;
+  if (label.length === 3) return regionWidth >= 30 ? 11 : 10.5;
+  return 10.5;
+}
+
+function resolveSectorLetterSpacing(label: string, regionWidth: number): number | undefined {
+  if (label.length >= 4) return -0.6;
+  if (label.length === 3) return regionWidth >= 30 ? -0.3 : -0.45;
+  return undefined;
+}
+
+/** Centered Sector 1 Modifier text inside `contour.sector1Bounds` (`y ∈ [58, 68]`, `centerY = 63`). */
 export function mod1Text(
   text: string,
   tokens: ResolvedThemeTokens,
-  fontSize = 9.5,
+  fontSize = 11.5,
+  extraAttrs?: SvgAttributes,
 ): SvgElementNode {
   return svgTextElement(text, {
     x: 100,
-    y: 64,
+    y: 63,
     'text-anchor': 'middle',
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
     'font-size': fontSize,
-    'font-weight': 700,
+    'font-weight': 800,
     fill: tokens.iconColor,
+    ...extraAttrs,
   });
 }
 
-/** Centered Sector 2 Modifier text strictly inside `FRAME_SAFE_ZONE.modifier2` (`[86,114] x [130,142]`). */
+/** Centered Sector 2 Modifier text inside `contour.sector2Bounds` (`y ∈ [132, 142]`, `centerY = 137`). */
 export function mod2Text(
   text: string,
   tokens: ResolvedThemeTokens,
-  fontSize = 9.5,
+  fontSize = 11.5,
+  extraAttrs?: SvgAttributes,
 ): SvgElementNode {
   return svgTextElement(text, {
     x: 100,
-    y: 136,
+    y: 137,
     'text-anchor': 'middle',
     'dominant-baseline': 'central',
     'font-family': 'sans-serif',
     'font-size': fontSize,
-    'font-weight': 700,
+    'font-weight': 800,
     fill: tokens.iconColor,
+    ...extraAttrs,
   });
 }
 
@@ -143,7 +167,7 @@ export function fullFrameCross(
   strokeWidth?: number,
 ): readonly SvgElementNode[] {
   const { nw, ne, se, sw } = ctx.contour;
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return [
     svgLine(roundCoord(nw.x), roundCoord(nw.y), roundCoord(se.x), roundCoord(se.y), stroke),
     svgLine(roundCoord(ne.x), roundCoord(ne.y), roundCoord(sw.x), roundCoord(sw.y), stroke),
@@ -160,7 +184,7 @@ export function fullFrameDiagonal(
   strokeWidth?: number,
 ): SvgElementNode {
   const { nw, ne, se, sw } = ctx.contour;
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   const start = direction === 'sw-ne' ? sw : nw;
   const end = direction === 'sw-ne' ? ne : se;
   return svgLine(
@@ -187,7 +211,7 @@ export function fullFrameHorizontalBar(
       `Vertical coordinate y=${String(y)} lies outside the active frame contour (${ctx.frame.dimension}/${ctx.frame.shapeIdentity}).`,
     );
   }
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return svgLine(roundCoord(span[0]), roundCoord(y), roundCoord(span[1]), roundCoord(y), stroke);
 }
 
@@ -206,7 +230,7 @@ export function fullFrameVerticalBar(
       `Horizontal coordinate x=${String(x)} lies outside the active frame contour (${ctx.frame.dimension}/${ctx.frame.shapeIdentity}).`,
     );
   }
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return svgLine(roundCoord(x), roundCoord(span[0]), roundCoord(x), roundCoord(span[1]), stroke);
 }
 
@@ -223,7 +247,7 @@ export function fullFrameChevron(
     throw new RangeError(`Invalid apexY ${String(apexY)}: expected a finite number.`);
   }
   const { sw, se } = ctx.contour;
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return svgPath(
     `M ${formatSvgNumber(sw.x)} ${formatSvgNumber(sw.y)} L ${formatSvgNumber(BASE_CENTER_X)} ${formatSvgNumber(apexY)} L ${formatSvgNumber(se.x)} ${formatSvgNumber(se.y)}`,
     stroke,
@@ -246,7 +270,7 @@ export function fullFrameBottomDome(
   const baseY = (sw.y + se.y) * 0.5;
   const rx = Math.max(1, (se.x - sw.x) * 0.5);
   const ry = Math.max(4, baseY - topY);
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return svgPath(
     `M ${formatSvgNumber(sw.x)} ${formatSvgNumber(baseY)} A ${formatSvgNumber(rx)} ${formatSvgNumber(ry)} 0 0 1 ${formatSvgNumber(se.x)} ${formatSvgNumber(baseY)}`,
     stroke,
@@ -294,7 +318,7 @@ export function fullFrameWave(
     );
   }
 
-  const stroke = resolveFullFrameStroke(ctx.tokens, strokeWidth);
+  const stroke = fullFrameStroke(ctx.tokens, strokeWidth);
   return svgPath(segments.join(' '), stroke);
 }
 
@@ -328,30 +352,52 @@ export function modifier(code: string, name: string, render: IconGraphic): Modif
   return { code, name, render };
 }
 
-/** Shorthand for a Sector 1 text Modifier strictly inside `FRAME_SAFE_ZONE.modifier1`. */
+/** Shorthand for a contour-aware Sector 1 text Modifier inside `contour.sector1Bounds`. */
 export function mod1Label(
   code: string,
   name: string,
   label: string,
-  fontSize = 9.5,
+  fontSize?: number,
 ): ModifierIconDefinition {
   return {
     code,
     name,
-    render: ({ tokens }) => [mod1Text(label, tokens, fontSize)],
+    render: ({ tokens, contour }) => {
+      const region = contour.sector1Bounds;
+      const resolvedSize = resolveSectorFontSize(label, region.width, fontSize);
+      const letterSpacing = resolveSectorLetterSpacing(label, region.width);
+      return [
+        mod1Text(label, tokens, resolvedSize, {
+          x: roundCoord(region.centerX),
+          y: roundCoord(region.centerY),
+          ...(letterSpacing !== undefined ? { 'letter-spacing': letterSpacing } : {}),
+        }),
+      ];
+    },
   };
 }
 
-/** Shorthand for a Sector 2 text Modifier strictly inside `FRAME_SAFE_ZONE.modifier2`. */
+/** Shorthand for a contour-aware Sector 2 text Modifier inside `contour.sector2Bounds`. */
 export function mod2Label(
   code: string,
   name: string,
   label: string,
-  fontSize = 9.5,
+  fontSize?: number,
 ): ModifierIconDefinition {
   return {
     code,
     name,
-    render: ({ tokens }) => [mod2Text(label, tokens, fontSize)],
+    render: ({ tokens, contour }) => {
+      const region = contour.sector2Bounds;
+      const resolvedSize = resolveSectorFontSize(label, region.width, fontSize);
+      const letterSpacing = resolveSectorLetterSpacing(label, region.width);
+      return [
+        mod2Text(label, tokens, resolvedSize, {
+          x: roundCoord(region.centerX),
+          y: roundCoord(region.centerY),
+          ...(letterSpacing !== undefined ? { 'letter-spacing': letterSpacing } : {}),
+        }),
+      ];
+    },
   };
 }
