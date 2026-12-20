@@ -23,6 +23,11 @@ export interface MapLibreAddImageOptions {
   readonly sdf?: boolean;
 }
 
+/** Minimal shape returned by MapLibre's `map.getImage(id)` used to detect dimension changes. */
+export interface MapLibreExistingImageLike {
+  readonly data?: { readonly width: number; readonly height: number } | null;
+}
+
 /**
  * Minimal structural subset of a MapLibre GL `Map` instance required for symbol registration.
  * Keeps `@mil-std-icons/core` strictly zero-dependency (no `maplibre-gl` runtime or type dependency).
@@ -30,6 +35,7 @@ export interface MapLibreAddImageOptions {
 export interface MapLibreMapLike {
   hasImage(id: string): boolean;
   addImage(id: string, image: MapLibreStyleImageData, options?: MapLibreAddImageOptions): void;
+  getImage?(id: string): MapLibreExistingImageLike | undefined;
   removeImage?(id: string): void;
   updateImage?(id: string, image: MapLibreStyleImageData): void;
 }

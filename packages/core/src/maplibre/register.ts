@@ -76,7 +76,12 @@ export async function addMilStdImage(
   };
 
   if (alreadyExists) {
-    if (typeof map.updateImage === 'function') {
+    const existing = typeof map.getImage === 'function' ? map.getImage(id) : undefined;
+    const dimensionsMatch =
+      existing?.data == null ||
+      (existing.data.width === imagePayload.width && existing.data.height === imagePayload.height);
+
+    if (typeof map.updateImage === 'function' && dimensionsMatch) {
       try {
         map.updateImage(id, imagePayload);
       } catch (error) {
@@ -90,6 +95,8 @@ export async function addMilStdImage(
     } else if (typeof map.removeImage === 'function') {
       map.removeImage(id);
       map.addImage(id, imagePayload, { pixelRatio, sdf });
+    } else if (typeof map.updateImage === 'function') {
+      map.updateImage(id, imagePayload);
     } else {
       throw new Error(
         `Cannot overwrite MapLibre image "${id}": map provides neither updateImage() nor removeImage().`,

@@ -11,6 +11,7 @@ export type {
   AddMilStdImageResult,
   CotSymbolInput,
   MapLibreAddImageOptions,
+  MapLibreExistingImageLike,
   MapLibreIconOffset,
   MapLibreMapLike,
   MapLibreRasterizeOptions,
