@@ -12,7 +12,15 @@ import {
   sidcToCot,
 } from '../src/cot.js';
 import { PACKAGE_NAME } from '../src/index.js';
-import { MAPLIBRE_MODULE } from '../src/maplibre.js';
+import {
+  addMilStdImage,
+  computeMapLibreIconOffset,
+  MAPLIBRE_MODULE,
+  registerSymbolImage,
+  renderSymbolToImage,
+  renderSymbolToImageData,
+  svgToDataUri,
+} from '../src/maplibre.js';
 import { airSymbolSet } from '../src/sets/air.js';
 import { airMissileSymbolSet } from '../src/sets/air-missile.js';
 import { coreSymbolSets } from '../src/sets/core.js';
@@ -49,6 +57,13 @@ describe('@mil-std-icons/core entrypoints', () => {
     expect(typeof renderCotSymbol).toBe('function');
     expect(typeof listCotTacticalMarkers).toBe('function');
     expect(Object.keys(COT_TACTICAL_MARKERS).length).toBeGreaterThanOrEqual(12);
+
+    expect(typeof svgToDataUri).toBe('function');
+    expect(typeof computeMapLibreIconOffset).toBe('function');
+    expect(typeof renderSymbolToImage).toBe('function');
+    expect(typeof renderSymbolToImageData).toBe('function');
+    expect(typeof addMilStdImage).toBe('function');
+    expect(registerSymbolImage).toBe(addMilStdImage);
   });
 
   it('exports all 7 v0.1 Core Tactical Pack symbol sets individually and via sets/core', () => {

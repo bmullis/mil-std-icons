@@ -1,10 +1,20 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { CORE_PACKAGE_NAME, PACKAGE_NAME, PlaceholderSymbol } from '../src/index.js';
+import {
+  buildSidc,
+  parseSidc,
+  SIDC_AMPLIFIERS,
+  SIDC_CONTEXTS,
+  SIDC_HQ_TASK_FORCE_DUMMY,
+  SIDC_SYMBOL_SETS,
+  THEME_NAMES,
+} from '@mil-std-icons/core';
+import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
+import { createElement, createRef } from 'react';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { CORE_PACKAGE_NAME, CotSymbol, PACKAGE_NAME, TacSymbol } from '../src/index.js';
 
 interface PackageManifest {
   name: string;
@@ -17,23 +27,38 @@ interface PackageManifest {
 }
 
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const srcDir = resolve(packageDir, 'src');
 const manifest = JSON.parse(
   readFileSync(resolve(packageDir, 'package.json'), 'utf8'),
 ) as PackageManifest;
 
-describe('@mil-std-icons/react skeleton', () => {
-  it('re-exports core linkage and renders SSR-safe markup', () => {
+const INFANTRY_SIDC = '10031000001211000000';
+const COMPLEX_HQ_SIDC = buildSidc({
+  context: SIDC_CONTEXTS.EXERCISE,
+  symbolSet: SIDC_SYMBOL_SETS.LAND_UNIT,
+  hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.FEINT_DUMMY_TASK_FORCE_HEADQUARTERS,
+  amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+  entityCode: '121100',
+});
+
+function collectSourceFiles(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectSourceFiles(fullPath));
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+describe('@mil-std-icons/react package & security invariants', () => {
+  it('declares react strictly as a peerDependency with dual licensing and sideEffects: false', () => {
     expect(PACKAGE_NAME).toBe('@mil-std-icons/react');
     expect(CORE_PACKAGE_NAME).toBe('@mil-std-icons/core');
 
-    const html = renderToStaticMarkup(
-      createElement(PlaceholderSymbol, { label: 'Friendly Land Unit' }),
-    );
-    expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Friendly Land Unit"');
-  });
-
-  it('declares react as a peerDependency rather than a runtime dependency', () => {
     expect(manifest.name).toBe('@mil-std-icons/react');
     expect(manifest.type).toBe('module');
     expect(manifest.sideEffects).toBe(false);
@@ -44,5 +69,259 @@ describe('@mil-std-icons/react skeleton', () => {
     expect(manifest.files).toEqual(
       expect.arrayContaining(['dist', 'LICENSE-MIT', 'LICENSE-APACHE']),
     );
+  });
+
+  it('never uses dangerouslySetInnerHTML anywhere in packages/react/src', () => {
+    const sourceFiles = collectSourceFiles(srcDir);
+    expect(sourceFiles.length).toBeGreaterThan(0);
+
+    for (const filePath of sourceFiles) {
+      const contents = readFileSync(filePath, 'utf8');
+      expect(contents, `${filePath} must not use dangerouslySetInnerHTML`).not.toContain(
+        'dangerouslySetInnerHTML',
+      );
+    }
+  });
+});
+
+describe('<TacSymbol />', () => {
+  it('renders SSR-safe SVG via renderToStaticMarkup and renderToString with zero React warnings', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const staticHtml = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: COMPLEX_HQ_SIDC,
+          size: 72,
+          sets: [landUnitSymbolSet],
+        }),
+      );
+      const hydratedHtml = renderToString(
+        createElement(TacSymbol, {
+          sidc: COMPLEX_HQ_SIDC,
+          size: 72,
+          sets: [landUnitSymbolSet],
+        }),
+      );
+
+      expect(staticHtml.startsWith('<svg ')).toBe(true);
+      expect(staticHtml).toContain('role="img"');
+      expect(staticHtml).toContain('aria-label="');
+      expect(staticHtml).toContain('<title>');
+      expect(staticHtml).toContain('viewBox="');
+      expect(staticHtml).toMatch(/\bwidth="\d+(?:\.\d+)?"/);
+      expect(staticHtml).toMatch(/\bheight="\d+(?:\.\d+)?"/);
+      expect(staticHtml).toContain(`data-sidc="${COMPLEX_HQ_SIDC}"`);
+      expect(staticHtml).toContain('data-entity="121100"');
+      expect(staticHtml).toContain('data-layer="hq-staff"');
+      expect(staticHtml).toContain('stroke-width="');
+      expect(staticHtml).toContain('stroke-dasharray="');
+      expect(staticHtml).toContain('text-anchor="middle"');
+      expect(hydratedHtml).toContain('role="img"');
+      expect(hydratedHtml).toContain(`data-sidc="${COMPLEX_HQ_SIDC}"`);
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('supports all 4 built-in themes in both resolved and css-vars modes (via themeMode and mode)', () => {
+    for (const theme of THEME_NAMES) {
+      const resolvedHtml = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: INFANTRY_SIDC,
+          theme,
+          mode: 'resolved',
+          sets: [landUnitSymbolSet],
+        }),
+      );
+      expect(resolvedHtml).toContain(`data-theme="${theme}"`);
+      expect(resolvedHtml).not.toContain('var(');
+
+      const cssVarsViaMode = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: INFANTRY_SIDC,
+          theme,
+          mode: 'css-vars',
+          sets: [landUnitSymbolSet],
+        }),
+      );
+      expect(cssVarsViaMode).toContain(`data-theme="${theme}"`);
+      expect(cssVarsViaMode).toContain('--msi-');
+
+      const cssVarsViaThemeMode = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: INFANTRY_SIDC,
+          theme,
+          themeMode: 'css-vars',
+          mode: 'resolved',
+          sets: [landUnitSymbolSet],
+        }),
+      );
+      // themeMode takes precedence over mode alias
+      expect(cssVarsViaThemeMode).toContain('--msi-');
+    }
+  });
+
+  it('supports ParsedSidc input, ariaLabel override, includeTitle opt-out, forwarded SVG props, and ref forwarding', () => {
+    const parsed = parseSidc(INFANTRY_SIDC);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const svgRef = createRef<SVGSVGElement>();
+    const html = renderToStaticMarkup(
+      createElement(TacSymbol, {
+        ref: svgRef,
+        sidc: parsed.value,
+        ariaLabel: 'Alpha Company 1st Platoon',
+        includeTitle: false,
+        className: 'tactical-icon',
+        id: 'alpha-1',
+        style: { display: 'block', opacity: 0.9 },
+        'data-unit': '1-1-INF',
+        sets: [landUnitSymbolSet],
+      }),
+    );
+
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="Alpha Company 1st Platoon"');
+    expect(html).not.toContain('<title>');
+    expect(html).toContain('class="tactical-icon"');
+    expect(html).toContain('id="alpha-1"');
+    expect(html).toContain('style="display:block;opacity:0.9"');
+    expect(html).toContain('data-unit="1-1-INF"');
+
+    // Verify forwardRef structure and ref attachment on the returned <svg> React element
+    expect((TacSymbol as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.forward_ref'));
+    const renderFn = (
+      TacSymbol as unknown as {
+        render: (
+          props: { sidc: string },
+          ref: typeof svgRef,
+        ) => { type: unknown; ref?: unknown; props?: { ref?: unknown } };
+      }
+    ).render;
+    const element = renderFn({ sidc: INFANTRY_SIDC }, svgRef);
+    expect(element.type).toBe('svg');
+    expect(element.props?.ref ?? element.ref).toBe(svgRef);
+  });
+
+  it('escapes malicious ariaLabel payloads safely against XSS', () => {
+    const payload = '<script>alert("xss")</script>" onmouseover="alert(1)';
+    const html = renderToStaticMarkup(
+      createElement(TacSymbol, {
+        sidc: INFANTRY_SIDC,
+        ariaLabel: payload,
+      }),
+    );
+
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('onmouseover="alert(1)"');
+    expect(html).toContain('&lt;script&gt;');
+  });
+});
+
+describe('<CotSymbol />', () => {
+  it('renders both CoT Atom symbols and non-atom Tactical Markers cleanly via SSR across all 4 themes', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      for (const theme of THEME_NAMES) {
+        const atomResolved = renderToStaticMarkup(
+          createElement(CotSymbol, {
+            cotType: 'a-f-G-U-C-I',
+            theme,
+            mode: 'resolved',
+          }),
+        );
+        expect(atomResolved.startsWith('<svg ')).toBe(true);
+        expect(atomResolved).toContain('role="img"');
+        expect(atomResolved).toContain(`data-theme="${theme}"`);
+        expect(atomResolved).toContain('data-entity="121100"');
+        expect(atomResolved).not.toContain('var(');
+
+        const markerCssVars = renderToStaticMarkup(
+          createElement(CotSymbol, {
+            cotType: 'b-a-o-tbl',
+            theme,
+            themeMode: 'css-vars',
+          }),
+        );
+        expect(markerCssVars.startsWith('<svg ')).toBe(true);
+        expect(markerCssVars).toContain('role="img"');
+        expect(markerCssVars).toContain('data-cot-type="b-a-o-tbl"');
+        expect(markerCssVars).toContain(`data-theme="${theme}"`);
+        expect(markerCssVars).toContain('--msi-');
+      }
+
+      const hydrated = renderToString(
+        createElement(CotSymbol, {
+          cotType: 'b-m-p-w',
+          size: 48,
+        }),
+      );
+      expect(hydrated).toContain('data-cot-type="b-m-p-w"');
+      expect(hydrated).toMatch(/\bwidth="\d+(?:\.\d+)?"/);
+      expect(hydrated).toMatch(/\bheight="\d+(?:\.\d+)?"/);
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('supports ariaLabel override, includeTitle opt-out, forwarded SVG props, ref forwarding, and XSS safety', () => {
+    const svgRef = createRef<SVGSVGElement>();
+    const html = renderToStaticMarkup(
+      createElement(CotSymbol, {
+        ref: svgRef,
+        cotType: 'b-a-o-tbl',
+        ariaLabel: 'Emergency Beacon',
+        includeTitle: false,
+        className: 'cot-marker',
+        style: { verticalAlign: 'middle' },
+        'data-track-id': 'track-42',
+      }),
+    );
+
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="Emergency Beacon"');
+    expect(html).not.toContain('<title>');
+    expect(html).toContain('class="cot-marker"');
+    expect(html).toContain('style="vertical-align:middle"');
+    expect(html).toContain('data-track-id="track-42"');
+
+    // Verify forwardRef structure and ref attachment
+    expect((CotSymbol as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.forward_ref'));
+    const renderFn = (
+      CotSymbol as unknown as {
+        render: (
+          props: { cotType: string },
+          ref: typeof svgRef,
+        ) => { type: unknown; ref?: unknown; props?: { ref?: unknown } };
+      }
+    ).render;
+    const element = renderFn({ cotType: 'b-a-o-tbl' }, svgRef);
+    expect(element.type).toBe('svg');
+    expect(element.props?.ref ?? element.ref).toBe(svgRef);
+
+    // XSS payload in cotType and ariaLabel never throws or injects raw HTML/scripts
+    const xssHtml = renderToStaticMarkup(
+      createElement(CotSymbol, {
+        cotType: 'b-a-o-<script>alert(1)</script>',
+        ariaLabel: '"><img src=x onerror=alert(1)>',
+      }),
+    );
+    expect(xssHtml.startsWith('<svg ')).toBe(true);
+    expect(xssHtml).toContain('role="img"');
+    expect(xssHtml).not.toContain('<script>');
+    expect(xssHtml).not.toContain('<img ');
   });
 });

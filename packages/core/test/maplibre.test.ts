@@ -1,0 +1,508 @@
+import { describe, expect, it, vi } from 'vitest';
+import { renderCotSymbol } from '../src/cot.js';
+import {
+  buildSidc,
+  parseSidc,
+  renderSymbol,
+  SIDC_HQ_TASK_FORCE_DUMMY,
+  SIDC_SYMBOL_SETS,
+  THEME_NAMES,
+} from '../src/index.js';
+import {
+  addMilStdImage,
+  computeMapLibreIconOffset,
+  MAPLIBRE_MODULE,
+  type MapLibreAddImageOptions,
+  type MapLibreMapLike,
+  type MapLibreStyleImageData,
+  registerSymbolImage,
+  renderSymbolToImage,
+  renderSymbolToImageData,
+  resolvePixelRatio,
+  svgToDataUri,
+} from '../src/maplibre.js';
+import { landUnitSymbolSet } from '../src/sets/land-unit.js';
+
+const INFANTRY_SIDC = '10031000001211000000';
+const HQ_INFANTRY_SIDC = buildSidc({
+  symbolSet: SIDC_SYMBOL_SETS.LAND_UNIT,
+  hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.HEADQUARTERS,
+  entityCode: '121100',
+});
+
+function createMockRasterizer() {
+  const calls: Array<{ svg: string; width: number; height: number }> = [];
+  const rasterizeImageData = vi.fn((svg: string, width: number, height: number) => {
+    calls.push({ svg, width, height });
+    const data = new Uint8ClampedArray(width * height * 4);
+    data.fill(255);
+    return { width, height, data };
+  });
+  return { calls, rasterizeImageData };
+}
+
+function createMockImageLoader() {
+  const calls: Array<{ svg: string; width: number; height: number }> = [];
+  const loadImage = vi.fn((svg: string, width: number, height: number) => {
+    calls.push({ svg, width, height });
+    return {
+      width,
+      height,
+      naturalWidth: width,
+      naturalHeight: height,
+      src: svgToDataUri(svg),
+    } as unknown as HTMLImageElement;
+  });
+  return { calls, loadImage };
+}
+
+describe('@mil-std-icons/core/maplibre', () => {
+  it('imports cleanly in Node/SSR without browser globals and exposes registration alias', () => {
+    expect(typeof window).toBe('undefined');
+    expect(typeof document).toBe('undefined');
+    expect(MAPLIBRE_MODULE).toBe('@mil-std-icons/core/maplibre');
+    expect(registerSymbolImage).toBe(addMilStdImage);
+  });
+
+  it('throws clear errors when browser rasterizers are invoked in Node without custom hooks', async () => {
+    await expect(renderSymbolToImage(INFANTRY_SIDC)).rejects.toThrow(/Image support|loadImage/);
+    await expect(renderSymbolToImageData(INFANTRY_SIDC)).rejects.toThrow(
+      /Canvas 2D|rasterizeImageData/,
+    );
+  });
+
+  describe('svgToDataUri', () => {
+    it('encodes UTF-8 SVG strings safely and round-trips via decodeURIComponent', () => {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Alpha ★ (1st) &amp; "Bravo"</title></svg>';
+      const uri = svgToDataUri(svg);
+
+      expect(uri.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+      expect(uri).not.toContain('<');
+      expect(uri).not.toContain('>');
+      expect(uri).not.toContain('#');
+      expect(uri).not.toContain("'");
+      expect(uri).not.toContain('(');
+      expect(uri).not.toContain(')');
+
+      const decoded = decodeURIComponent(uri.slice('data:image/svg+xml;charset=utf-8,'.length));
+      expect(decoded).toBe(svg);
+    });
+
+    it('throws RangeError for empty or blank input', () => {
+      expect(() => svgToDataUri('')).toThrow(RangeError);
+      expect(() => svgToDataUri('   ')).toThrow(RangeError);
+    });
+  });
+
+  describe('computeMapLibreIconOffset', () => {
+    it('returns [0, 0] (with no -0) when anchor is centered', () => {
+      const offset = computeMapLibreIconOffset(64, 48, { x: 32, y: 24 });
+      expect(offset).toEqual([0, 0]);
+      expect(Object.is(offset[0], -0)).toBe(false);
+      expect(Object.is(offset[1], -0)).toBe(false);
+    });
+
+    it('computes logical [dx, dy] shifting asymmetric HQ staff tip onto coordinate', () => {
+      const hq = renderSymbol(HQ_INFANTRY_SIDC, { size: 64, sets: [landUnitSymbolSet] });
+      const [dx, dy] = computeMapLibreIconOffset(hq.width, hq.height, hq.anchor);
+
+      // HQ staff tip is bottom-left of the frame, so the image shifts right (+dx) and up (-dy)
+      expect(dx).toBeGreaterThan(0);
+      expect(dy).toBeLessThan(0);
+      expect(dx).toBeCloseTo(hq.width / 2 - hq.anchor.x, 1);
+      expect(dy).toBeCloseTo(hq.height / 2 - hq.anchor.y, 1);
+    });
+
+    it('computes vertical upward offset for tip-anchored CoT pins', () => {
+      const pin = renderCotSymbol('b-m-p-w', { size: 64 });
+      const [dx, dy] = computeMapLibreIconOffset(pin.width, pin.height, pin.anchor);
+
+      expect(Math.abs(dx)).toBeLessThanOrEqual(0.5);
+      expect(dy).toBeLessThan(0);
+    });
+
+    it('rejects non-positive or non-finite inputs', () => {
+      expect(() => computeMapLibreIconOffset(0, 64, { x: 0, y: 0 })).toThrow(RangeError);
+      expect(() => computeMapLibreIconOffset(64, -10, { x: 0, y: 0 })).toThrow(RangeError);
+      expect(() => computeMapLibreIconOffset(64, 64, { x: Number.NaN, y: 0 })).toThrow(RangeError);
+    });
+  });
+
+  describe('resolvePixelRatio', () => {
+    it('defaults to 1 in Node and clamps/normalizes edge values cleanly', () => {
+      expect(resolvePixelRatio()).toBe(1);
+      expect(resolvePixelRatio(2)).toBe(2);
+      expect(resolvePixelRatio(1.5)).toBe(1.5);
+      expect(resolvePixelRatio(0)).toBe(1);
+      expect(resolvePixelRatio(-3)).toBe(1);
+      expect(resolvePixelRatio(Number.NaN)).toBe(1);
+      expect(resolvePixelRatio(Number.POSITIVE_INFINITY)).toBe(1);
+      expect(resolvePixelRatio(0.05)).toBe(0.25);
+      expect(resolvePixelRatio(32)).toBe(8);
+    });
+
+    it('uses window.devicePixelRatio when available and pixelRatio is omitted', () => {
+      vi.stubGlobal('window', { devicePixelRatio: 2.5 });
+      try {
+        expect(resolvePixelRatio()).toBe(2.5);
+        expect(resolvePixelRatio(1)).toBe(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      vi.stubGlobal('window', { devicePixelRatio: 0 });
+      try {
+        expect(resolvePixelRatio()).toBe(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  describe('browser global rasterization path (simulated DOM globals)', () => {
+    it('loads SVG data URI via global Image and draws onto HTMLCanvasElement 2D context', async () => {
+      const drawImage = vi.fn();
+      const clearRect = vi.fn();
+      const fakeCtx = {
+        clearRect,
+        drawImage,
+        getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({
+          width,
+          height,
+          data: new Uint8ClampedArray(width * height * 4),
+        })),
+      };
+      const fakeDocument = {
+        createElement: vi.fn((tag: string) => {
+          expect(tag).toBe('canvas');
+          return {
+            width: 0,
+            height: 0,
+            getContext: vi.fn(() => fakeCtx),
+          };
+        }),
+      };
+
+      class FakeImage {
+        width: number;
+        height: number;
+        decoding = '';
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        #src = '';
+
+        constructor(width = 0, height = 0) {
+          this.width = width;
+          this.height = height;
+        }
+
+        get src(): string {
+          return this.#src;
+        }
+
+        set src(value: string) {
+          this.#src = value;
+          queueMicrotask(() => {
+            this.onload?.();
+          });
+        }
+      }
+
+      vi.stubGlobal('window', { devicePixelRatio: 2 });
+      vi.stubGlobal('document', fakeDocument);
+      vi.stubGlobal('Image', FakeImage);
+
+      try {
+        const result = await renderSymbolToImageData(INFANTRY_SIDC, {
+          size: 40,
+          sets: [landUnitSymbolSet],
+          themeMode: 'css-vars',
+        });
+
+        expect(result.pixelRatio).toBe(2);
+        expect(result.data).toBeInstanceOf(Uint8ClampedArray);
+        expect(result.data.length).toBe(result.width * result.height * 4);
+        expect(result.rendered.svg).not.toContain('var(--msi-');
+        expect(clearRect).toHaveBeenCalledWith(0, 0, result.width, result.height);
+        expect(drawImage).toHaveBeenCalledWith(
+          expect.any(FakeImage),
+          0,
+          0,
+          result.width,
+          result.height,
+        );
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  describe('renderSymbolToImage & renderSymbolToImageData', () => {
+    it('scales physical pixel dimensions by pixelRatio while keeping anchor and iconOffset logical', async () => {
+      const { calls, rasterizeImageData } = createMockRasterizer();
+      const base = renderSymbol(HQ_INFANTRY_SIDC, { size: 64, sets: [landUnitSymbolSet] });
+
+      const result = await renderSymbolToImageData(HQ_INFANTRY_SIDC, {
+        size: 64,
+        sets: [landUnitSymbolSet],
+        pixelRatio: 2,
+        rasterizeImageData,
+      });
+
+      const expectedWidth = Math.round(base.width * 2);
+      const expectedHeight = Math.round(base.height * 2);
+
+      expect(result.pixelRatio).toBe(2);
+      expect(result.width).toBe(expectedWidth);
+      expect(result.height).toBe(expectedHeight);
+      expect(result.data).toBeInstanceOf(Uint8ClampedArray);
+      expect(result.data.length).toBe(expectedWidth * expectedHeight * 4);
+      expect(result.anchor).toEqual(base.anchor);
+      expect(result.iconOffset).toEqual(
+        computeMapLibreIconOffset(base.width, base.height, base.anchor),
+      );
+
+      // SVG passed to rasterizer has its root width/height scaled for crisp vector rasterization
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.svg).toContain(`width="${expectedWidth}"`);
+      expect(calls[0]?.svg).toContain(`height="${expectedHeight}"`);
+      expect(result.rendered.width).toBe(base.width);
+      expect(result.rendered.height).toBe(base.height);
+    });
+
+    it('enforces themeMode: resolved even when caller passes themeMode: css-vars', async () => {
+      const { calls: imgCalls, loadImage } = createMockImageLoader();
+      const { calls: dataCalls, rasterizeImageData } = createMockRasterizer();
+
+      for (const theme of THEME_NAMES) {
+        const imgResult = await renderSymbolToImage(INFANTRY_SIDC, {
+          theme,
+          themeMode: 'css-vars',
+          sets: [landUnitSymbolSet],
+          loadImage,
+        });
+        expect(imgResult.rendered.svg).not.toContain('var(--msi-');
+
+        const dataResult = await renderSymbolToImageData(
+          { cotType: 'b-a-o-tbl' },
+          {
+            theme,
+            themeMode: 'css-vars',
+            rasterizeImageData,
+          },
+        );
+        expect(dataResult.rendered.svg).not.toContain('var(--msi-');
+      }
+
+      expect(imgCalls).toHaveLength(THEME_NAMES.length);
+      expect(dataCalls).toHaveLength(THEME_NAMES.length);
+      for (const call of [...imgCalls, ...dataCalls]) {
+        expect(call.svg).not.toContain('var(--msi-');
+      }
+    });
+
+    it('supports SIDC string, ParsedSidc, { cotType }, and pre-rendered symbol inputs', async () => {
+      const { rasterizeImageData } = createMockRasterizer();
+      const parsedResult = parseSidc(INFANTRY_SIDC);
+      expect(parsedResult.ok).toBe(true);
+      if (!parsedResult.ok) return;
+
+      const fromParsed = await renderSymbolToImageData(parsedResult.value, {
+        sets: [landUnitSymbolSet],
+        themeMode: 'css-vars',
+        rasterizeImageData,
+      });
+      expect(fromParsed.rendered.svg).not.toContain('var(--msi-');
+      expect(fromParsed.rendered.svg).toContain('data-entity="121100"');
+
+      const fromCotAtom = await renderSymbolToImageData(
+        { cotType: 'a-f-G-U-C-I' },
+        { rasterizeImageData },
+      );
+      expect(fromCotAtom.rendered.svg).toContain('data-sidc="10031000001211000000"');
+
+      const preRenderedCot = renderCotSymbol('b-a-o-tbl', { size: 48 });
+      const fromPreRendered = await renderSymbolToImageData(preRenderedCot, {
+        rasterizeImageData,
+      });
+      expect(fromPreRendered.rendered).toBe(preRenderedCot);
+      expect(fromPreRendered.width).toBe(Math.round(preRenderedCot.width));
+
+      const minimalPreRendered = {
+        svg: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#000"/></svg>',
+        width: 20,
+        height: 20,
+        anchor: { x: 10, y: 10 },
+      };
+      const { calls, loadImage } = createMockImageLoader();
+      const fromMinimal = await renderSymbolToImage(minimalPreRendered, {
+        pixelRatio: 2,
+        loadImage,
+      });
+      expect(fromMinimal.width).toBe(40);
+      expect(fromMinimal.height).toBe(40);
+      expect(fromMinimal.iconOffset).toEqual([0, 0]);
+      expect(calls[0]?.svg).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(calls[0]?.svg).toContain('width="40"');
+      expect(calls[0]?.svg).toContain('height="40"');
+    });
+  });
+
+  describe('addMilStdImage / registerSymbolImage', () => {
+    it('adds a new image with { pixelRatio, sdf: false } and skips when already present', async () => {
+      const store = new Map<
+        string,
+        { image: MapLibreStyleImageData; options?: MapLibreAddImageOptions }
+      >();
+      const map: MapLibreMapLike = {
+        hasImage: vi.fn((id: string) => store.has(id)),
+        addImage: vi.fn((id, image, options) => {
+          store.set(id, { image, options });
+        }),
+      };
+      const { rasterizeImageData } = createMockRasterizer();
+
+      const first = await addMilStdImage(map, 'friendly-infantry', INFANTRY_SIDC, {
+        size: 64,
+        pixelRatio: 2,
+        sets: [landUnitSymbolSet],
+        themeMode: 'css-vars',
+        rasterizeImageData,
+      });
+
+      expect(first.id).toBe('friendly-infantry');
+      expect(first.added).toBe(true);
+      expect(first.pixelRatio).toBe(2);
+      expect(first.rendered.svg).not.toContain('var(--msi-');
+      expect(map.addImage).toHaveBeenCalledTimes(1);
+      expect(map.addImage).toHaveBeenCalledWith(
+        'friendly-infantry',
+        expect.objectContaining({
+          width: first.width,
+          height: first.height,
+          data: expect.any(Uint8ClampedArray),
+        }),
+        { pixelRatio: 2, sdf: false },
+      );
+      expect(rasterizeImageData).toHaveBeenCalledTimes(1);
+
+      // Second call without overwrite skips rasterization and map mutation
+      const second = await registerSymbolImage(map, 'friendly-infantry', INFANTRY_SIDC, {
+        size: 64,
+        pixelRatio: 2,
+        sets: [landUnitSymbolSet],
+        rasterizeImageData,
+      });
+
+      expect(second.added).toBe(false);
+      expect(second.width).toBe(first.width);
+      expect(second.height).toBe(first.height);
+      expect(second.iconOffset).toEqual(first.iconOffset);
+      expect(map.addImage).toHaveBeenCalledTimes(1);
+      expect(rasterizeImageData).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses updateImage when overwrite: true and map implements updateImage', async () => {
+      const store = new Set<string>(['unit-1']);
+      const map: MapLibreMapLike = {
+        hasImage: vi.fn((id: string) => store.has(id)),
+        addImage: vi.fn((id: string) => {
+          store.add(id);
+        }),
+        updateImage: vi.fn(),
+        removeImage: vi.fn((id: string) => {
+          store.delete(id);
+        }),
+      };
+      const { rasterizeImageData } = createMockRasterizer();
+
+      const result = await addMilStdImage(map, 'unit-1', INFANTRY_SIDC, {
+        overwrite: true,
+        pixelRatio: 2,
+        sets: [landUnitSymbolSet],
+        rasterizeImageData,
+      });
+
+      expect(result.added).toBe(true);
+      expect(map.updateImage).toHaveBeenCalledTimes(1);
+      expect(map.updateImage).toHaveBeenCalledWith(
+        'unit-1',
+        expect.objectContaining({
+          width: result.width,
+          height: result.height,
+          data: expect.any(Uint8ClampedArray),
+        }),
+      );
+      expect(map.removeImage).not.toHaveBeenCalled();
+      expect(map.addImage).not.toHaveBeenCalled();
+    });
+
+    it('falls back to removeImage + addImage when overwrite: true and updateImage is absent or throws', async () => {
+      const { rasterizeImageData } = createMockRasterizer();
+
+      // Case 1: map has removeImage but no updateImage
+      const mapWithoutUpdate: MapLibreMapLike = {
+        hasImage: vi.fn(() => true),
+        removeImage: vi.fn(),
+        addImage: vi.fn(),
+      };
+
+      const res1 = await addMilStdImage(mapWithoutUpdate, 'unit-2', INFANTRY_SIDC, {
+        overwrite: true,
+        pixelRatio: 2,
+        rasterizeImageData,
+      });
+
+      expect(res1.added).toBe(true);
+      expect(mapWithoutUpdate.removeImage).toHaveBeenCalledWith('unit-2');
+      expect(mapWithoutUpdate.addImage).toHaveBeenCalledWith(
+        'unit-2',
+        expect.objectContaining({ width: res1.width, height: res1.height }),
+        { pixelRatio: 2, sdf: false },
+      );
+
+      // Case 2: updateImage throws due to changed dimensions -> falls back to removeImage + addImage
+      const mapWithThrowingUpdate: MapLibreMapLike = {
+        hasImage: vi.fn(() => true),
+        updateImage: vi.fn(() => {
+          throw new Error('The size of the image has changed');
+        }),
+        removeImage: vi.fn(),
+        addImage: vi.fn(),
+      };
+
+      const res2 = await addMilStdImage(mapWithThrowingUpdate, 'unit-3', HQ_INFANTRY_SIDC, {
+        overwrite: true,
+        pixelRatio: 1,
+        rasterizeImageData,
+      });
+
+      expect(res2.added).toBe(true);
+      expect(mapWithThrowingUpdate.updateImage).toHaveBeenCalledTimes(1);
+      expect(mapWithThrowingUpdate.removeImage).toHaveBeenCalledWith('unit-3');
+      expect(mapWithThrowingUpdate.addImage).toHaveBeenCalledWith(
+        'unit-3',
+        expect.objectContaining({ width: res2.width, height: res2.height }),
+        { pixelRatio: 1, sdf: false },
+      );
+    });
+
+    it('throws clearly when overwrite: true cannot update or remove, or when map/id is invalid', async () => {
+      const { rasterizeImageData } = createMockRasterizer();
+      const readOnlyMap: MapLibreMapLike = {
+        hasImage: () => true,
+        addImage: vi.fn(),
+      };
+
+      await expect(
+        addMilStdImage(readOnlyMap, 'existing-id', INFANTRY_SIDC, {
+          overwrite: true,
+          rasterizeImageData,
+        }),
+      ).rejects.toThrow(/neither updateImage\(\) nor removeImage\(\)/);
+
+      await expect(addMilStdImage(readOnlyMap, '   ', INFANTRY_SIDC)).rejects.toThrow(RangeError);
+    });
+  });
+});
