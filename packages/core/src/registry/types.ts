@@ -1,5 +1,5 @@
 import type { FrameGeometry } from '../renderer/frames.js';
-import type { FrameSafeZone } from '../renderer/geometry.js';
+import type { ConstructionOctagon, FrameContour, FrameSafeZone } from '../renderer/geometry.js';
 import type { ParsedSidc, SidcSymbolSet } from '../sidc/index.js';
 import type { SvgChildNode } from '../svg/index.js';
 import type { ResolvedThemeTokens } from '../themes/index.js';
@@ -9,8 +9,13 @@ export interface IconRenderContext {
   readonly parsed: ParsedSidc;
   readonly tokens: ResolvedThemeTokens;
   readonly frame: FrameGeometry;
+  readonly contour: FrameContour;
+  readonly octagon: ConstructionOctagon;
   readonly safeZone: FrameSafeZone;
 }
+
+/** Placement contract for a Main Icon inside a Tactical Symbol Frame. */
+export type IconLayout = 'octagon' | 'full-frame';
 
 /** Static SVG AST nodes or a pure function producing SVG AST nodes for an icon or modifier. */
 export type IconGraphic =
@@ -21,6 +26,17 @@ export interface EntityIconDefinition {
   readonly code: string;
   readonly name: string;
   readonly render: IconGraphic;
+  /**
+   * Optional placement contract declaring whether this Main Icon targets the center
+   * Construction Octagon (`'octagon'`, default) or attaches to the inner Frame contour (`'full-frame'`).
+   */
+  readonly layout?: IconLayout;
+  /**
+   * When `true`, `renderSymbol` emits a deterministic `<defs><clipPath>` matching `frame.fillPath`
+   * and clips the Main Icon layer to the inner Frame contour so curved or diagonal strokes never
+   * bleed outside angled or lobed frames.
+   */
+  readonly clipToFrame?: boolean;
 }
 
 /** Sector 1 or Sector 2 Modifier graphic mapped to a 2-digit modifier code. */

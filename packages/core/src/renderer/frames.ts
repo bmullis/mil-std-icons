@@ -1,7 +1,13 @@
 import { type ParsedSidc, SIDC_STATUSES, type SidcSymbolSet } from '../sidc/index.js';
 import { type SvgElementNode, svgGroup, svgPath, svgRect } from '../svg/index.js';
 import type { AffiliationPaletteKey, ResolvedThemeTokens } from '../themes/index.js';
-import type { BoundingBox } from './geometry.js';
+import { resolveFrameContour } from './contours.js';
+import {
+  type BoundingBox,
+  type ConstructionOctagon,
+  createConstructionOctagon,
+  type FrameContour,
+} from './geometry.js';
 
 /** Battle dimension frame families across MIL-STD-2525D/E & APP-6D/E. */
 export type BattleDimension =
@@ -15,7 +21,7 @@ export interface InstallationBarRect {
   readonly height: number;
 }
 
-/** Resolved frame geometry, attachment anchors, and exact bounds for a Tactical Symbol. */
+/** Resolved frame geometry, attachment anchors, analytical contour, octagon, and exact bounds for a Tactical Symbol. */
 export interface FrameGeometry {
   readonly dimension: BattleDimension;
   readonly shapeIdentity: AffiliationPaletteKey;
@@ -32,6 +38,10 @@ export interface FrameGeometry {
   readonly feintRightX: number;
   readonly feintBaseY: number;
   readonly installationBar?: InstallationBarRect;
+  /** Exact analytical inner frame contour with anchors, chord queries, containment, and Sector 1/2 bounds. */
+  readonly contour: FrameContour;
+  /** Standardized 8-vertex MIL-STD Construction Octagon paired with this frame's Sector 1/2 bounds. */
+  readonly octagon: ConstructionOctagon;
 }
 
 interface RawFrameSpec {
@@ -362,11 +372,54 @@ function getInstallationBar(
   }
 }
 
-/** Computes complete FrameGeometry (paths, anchors, and bounding box) for a parsed SIDC. */
+const SAFE_ID_PREFIX_RE = /^[a-zA-Z0-9_-]+$/;
+
+function hashFillPathDeterministic(fillPath: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < fillPath.length; i += 1) {
+    hash ^= fillPath.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Validates an optional SVG `idPrefix` for safe ASCII fragment identifier composition.
+ */
+export function assertValidIdPrefix(idPrefix: string | undefined): void {
+  if (idPrefix === undefined || idPrefix === '') {
+    return;
+  }
+  if (typeof idPrefix !== 'string' || !SAFE_ID_PREFIX_RE.test(idPrefix)) {
+    throw new RangeError(
+      `Invalid idPrefix ${JSON.stringify(idPrefix)}: expected ASCII letters, digits, hyphens, or underscores.`,
+    );
+  }
+}
+
+/**
+ * Builds a deterministic, collision-free, XSS-safe `<clipPath>` ID derived from the frame
+ * battle dimension, shape identity, and `fillPath` digest, with optional per-instance `idPrefix`.
+ */
+export function buildFrameClipPathId(
+  frame: Pick<FrameGeometry, 'dimension' | 'shapeIdentity' | 'fillPath'>,
+  idPrefix?: string,
+): string {
+  assertValidIdPrefix(idPrefix);
+  const digest = hashFillPathDeterministic(frame.fillPath);
+  if (idPrefix === undefined || idPrefix === '') {
+    return `msi-fc-${frame.dimension}-${frame.shapeIdentity}-${digest}`;
+  }
+  return `msi-fc-${idPrefix}-${frame.dimension}-${frame.shapeIdentity}-${digest}`;
+}
+
+/** Computes complete FrameGeometry (paths, anchors, contour, octagon, and bounding box) for a parsed SIDC. */
 export function buildFrameGeometry(parsed: ParsedSidc): FrameGeometry {
   const dimension = resolveBattleDimension(parsed.symbolSet);
   const { shapeIdentity, colorIdentity, dashed } = resolveIdentityPresentation(parsed);
   const raw = getRawFrameSpec(dimension, shapeIdentity);
+  const contour = resolveFrameContour(dimension, shapeIdentity);
+  const octagon = createConstructionOctagon(contour.sector1Bounds, contour.sector2Bounds);
 
   if (dimension === 'land-installation') {
     const installationBar = getInstallationBar(shapeIdentity, raw.frameBBox);
@@ -377,6 +430,8 @@ export function buildFrameGeometry(parsed: ParsedSidc): FrameGeometry {
       dashed,
       ...raw,
       installationBar,
+      contour,
+      octagon,
       bbox: {
         minX: Math.min(raw.frameBBox.minX, installationBar.x),
         minY: Math.min(raw.frameBBox.minY, installationBar.y),
@@ -392,6 +447,8 @@ export function buildFrameGeometry(parsed: ParsedSidc): FrameGeometry {
     colorIdentity,
     dashed,
     ...raw,
+    contour,
+    octagon,
     bbox: raw.frameBBox,
   };
 }

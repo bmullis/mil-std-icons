@@ -8,12 +8,17 @@ import {
   SIDC_CONTEXTS,
   SIDC_HQ_TASK_FORCE_DUMMY,
   SIDC_SYMBOL_SETS,
+  type SymbolSetDefinition,
+  svgDocument,
+  svgGroup,
+  svgPath,
   THEME_NAMES,
 } from '@mil-std-icons/core';
 import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
 import { createElement, createRef } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { renderSvgDocumentToReact } from '../src/ast-to-react.js';
 import { CORE_PACKAGE_NAME, CotSymbol, PACKAGE_NAME, TacSymbol } from '../src/index.js';
 
 interface PackageManifest {
@@ -222,6 +227,62 @@ describe('<TacSymbol />', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('onmouseover="alert(1)"');
     expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('renders clipped full-frame symbols (<defs><clipPath> + clip-path) via SSR with zero warnings and rejects unsafe clip-path URLs', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const clippedSet: SymbolSetDefinition = {
+      code: '10',
+      id: 'clipped-test',
+      name: 'Clipped Test',
+      entities: {
+        '120300': {
+          code: '120300',
+          name: 'Amphibious',
+          layout: 'full-frame',
+          clipToFrame: true,
+          render: ({ contour, tokens }) => [
+            svgPath(`M ${contour.left.x} 100 Q 64 86 100 100 Q 136 114 ${contour.right.x} 100`, {
+              fill: 'none',
+              stroke: tokens.iconColor,
+              'stroke-width': 3.12,
+            }),
+          ],
+        },
+      },
+    };
+
+    try {
+      const sidc = buildSidc({ symbolSet: '10', standardIdentity: '3', entityCode: '120300' });
+      const html = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc,
+          sets: [clippedSet],
+        }),
+      );
+
+      expect(html).toContain('<defs><clipPath id="msi-fc-land-unit-friend-');
+      expect(html).toContain('clip-path="url(#msi-fc-land-unit-friend-');
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+
+    // AST-to-React rejects external or javascript: clip-path references
+    const maliciousAst = svgDocument({ viewBox: '0 0 200 200' }, [
+      svgGroup({ 'clip-path': 'url(https://evil.test/clip.svg#c)' }, []),
+    ]);
+    expect(() =>
+      renderSvgDocumentToReact(maliciousAst, {
+        includeTitle: false,
+        svgProps: {},
+        ref: null,
+      }),
+    ).toThrow(RangeError);
   });
 });
 

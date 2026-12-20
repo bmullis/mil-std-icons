@@ -5,8 +5,10 @@ export {
   type ExteriorCompositionResult,
   resolveContextBadge,
 } from './amplifiers.js';
+export { resolveFrameContour } from './contours.js';
 export {
   type BattleDimension,
+  buildFrameClipPathId,
   buildFrameGeometry,
   type FrameGeometry,
   type InstallationBarRect,
@@ -20,14 +22,22 @@ export {
   BASE_CENTER_Y,
   BASE_NOMINAL_SIZE,
   type BoundingBox,
+  CONSTRUCTION_OCTAGON,
+  type ConstructionOctagon,
   cloneBBox,
+  createConstructionOctagon,
+  createSafeZoneRegion,
   expandBBox,
   expandBBoxPoint,
   FRAME_SAFE_ZONE,
+  type FrameContour,
   type FrameSafeZone,
   type MutableBoundingBox,
+  type Point2D,
   padBBox,
   type SafeZoneRegion,
+  SECTOR1_FALLBACK_BOUNDS,
+  SECTOR2_FALLBACK_BOUNDS,
 } from './geometry.js';
 export {
   type AnchorPoint,

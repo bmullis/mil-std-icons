@@ -19,6 +19,16 @@ const FORBIDDEN_LOCAL_ATTR_NAMES = new Set<string>([
   'formaction',
   'event',
 ]);
+const STRICT_FRAGMENT_URL_ATTR_NAMES = new Set<string>([
+  'clip-path',
+  'mask',
+  'filter',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+]);
+const SAFE_FRAGMENT_URL_RE = /^url\(#([a-zA-Z_][a-zA-Z0-9_-]*)\)$/;
+const CONTAINS_URL_FUNC_RE = /url\s*\(/i;
 
 // XML 1.0 forbids NUL and ASCII control chars except TAB (0x09), LF (0x0A), CR (0x0D), plus 0xFFFE/0xFFFF.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Explicitly stripping disallowed XML 1.0 control characters.
@@ -72,11 +82,39 @@ export function assertSafeSvgAttrName(name: string): void {
   }
 }
 
+/**
+ * Validates that an SVG attribute value does not contain unsafe external or script `url(...)` references.
+ * For reference attributes (`clip-path`, `mask`, `filter`, `marker-*`), only `'none'` or a strict
+ * local ASCII fragment reference `url(#<safe-id>)` is permitted.
+ */
+export function assertSafeSvgAttrValue(name: string, value: string): void {
+  const lowered = name.toLowerCase();
+  const colonIndex = lowered.lastIndexOf(':');
+  const localName = colonIndex === -1 ? lowered : lowered.slice(colonIndex + 1);
+
+  if (STRICT_FRAGMENT_URL_ATTR_NAMES.has(localName)) {
+    const trimmed = value.trim();
+    if (trimmed !== 'none' && !SAFE_FRAGMENT_URL_RE.test(trimmed)) {
+      throw new RangeError(
+        `Disallowed SVG "${name}" value ${JSON.stringify(value)}: expected "none" or a local ASCII fragment url(#id).`,
+      );
+    }
+    return;
+  }
+
+  if (CONTAINS_URL_FUNC_RE.test(value) && !SAFE_FRAGMENT_URL_RE.test(value.trim())) {
+    throw new RangeError(
+      `Disallowed SVG "${name}" url(...) reference ${JSON.stringify(value)}: only local ASCII fragment url(#id) references are allowed.`,
+    );
+  }
+}
+
 function serializeAttributeValue(name: string, value: SvgAttributeValue): string | undefined {
   if (value === undefined) {
     return undefined;
   }
   if (typeof value === 'string') {
+    assertSafeSvgAttrValue(name, value);
     return escapeXmlAttr(value);
   }
   if (typeof value === 'number') {
