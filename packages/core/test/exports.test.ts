@@ -2,7 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { COT_MODULE } from '../src/cot.js';
+import {
+  COT_MODULE,
+  COT_TACTICAL_MARKERS,
+  cotToSidc,
+  listCotTacticalMarkers,
+  parseCotType,
+  renderCotSymbol,
+  sidcToCot,
+} from '../src/cot.js';
 import { PACKAGE_NAME } from '../src/index.js';
 import { MAPLIBRE_MODULE } from '../src/maplibre.js';
 import { airSymbolSet } from '../src/sets/air.js';
@@ -30,10 +38,17 @@ const manifest = JSON.parse(
 ) as PackageManifest;
 
 describe('@mil-std-icons/core entrypoints', () => {
-  it('exports typed placeholders for root, cot, and maplibre subpaths', () => {
+  it('exports typed placeholders and public CoT bridge APIs across subpaths', () => {
     expect(PACKAGE_NAME).toBe('@mil-std-icons/core');
     expect(COT_MODULE).toBe('@mil-std-icons/core/cot');
     expect(MAPLIBRE_MODULE).toBe('@mil-std-icons/core/maplibre');
+
+    expect(typeof parseCotType).toBe('function');
+    expect(typeof cotToSidc).toBe('function');
+    expect(typeof sidcToCot).toBe('function');
+    expect(typeof renderCotSymbol).toBe('function');
+    expect(typeof listCotTacticalMarkers).toBe('function');
+    expect(Object.keys(COT_TACTICAL_MARKERS).length).toBeGreaterThanOrEqual(12);
   });
 
   it('exports all 7 v0.1 Core Tactical Pack symbol sets individually and via sets/core', () => {

@@ -194,4 +194,21 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(builtLandOnly).not.toContain('Snorkeling Submarine');
     expect(builtLandOnly.length).toBeLessThan(builtFullCore.length);
   });
+
+  it('tree-shakes coreSymbolSets out when importing only cotToSidc and sidcToCot from core/cot', async () => {
+    const cotBridgeOnly = await bundleVirtualEntry(`
+      import { cotToSidc, sidcToCot } from './src/cot.ts';
+
+      export function roundTrip(cot: string) {
+        const res = cotToSidc(cot);
+        return res.ok ? sidcToCot(res.sidc) : null;
+      }
+    `);
+
+    expect(cotBridgeOnly).toContain('G-U-C-I');
+    expect(cotBridgeOnly).not.toContain('Aircraft Carrier');
+    expect(cotBridgeOnly).not.toContain('Snorkeling Submarine');
+    expect(cotBridgeOnly).not.toContain('Petroleum Facility');
+    expect(cotBridgeOnly).not.toContain('911 / Emergency Alert');
+  });
 });
