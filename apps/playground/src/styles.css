@@ -818,9 +818,32 @@ pre,
 }
 
 .lab-swatch--zoom-2x {
-  min-width: 112px;
-  min-height: 92px;
-  padding: 20px 24px;
+  padding: 16px 18px;
+}
+
+.lab-swatch--zoom-2x[data-scale="20"] .lab-swatch__canvas {
+  min-width: 56px;
+  min-height: 70px;
+}
+
+.lab-swatch--zoom-2x[data-scale="24"] .lab-swatch__canvas {
+  min-width: 68px;
+  min-height: 84px;
+}
+
+.lab-swatch--zoom-2x[data-scale="32"] .lab-swatch__canvas {
+  min-width: 90px;
+  min-height: 112px;
+}
+
+.lab-swatch--zoom-2x[data-scale="48"] .lab-swatch__canvas {
+  min-width: 132px;
+  min-height: 168px;
+}
+
+.lab-swatch--zoom-2x[data-scale="64"] .lab-swatch__canvas {
+  min-width: 176px;
+  min-height: 224px;
 }
 
 .lab-swatch--zoom-2x .lab-swatch__zoom-box {

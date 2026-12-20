@@ -481,6 +481,7 @@ export const ReadabilityLab = memo(function ReadabilityLab({
                           key={surfId}
                           className={`lab-swatch${zoom === 2 ? ' lab-swatch--zoom-2x' : ''}`}
                           data-surface={surfId}
+                          data-scale={scale}
                           data-testid="readability-swatch"
                           data-swatch-surface={surfId}
                         >

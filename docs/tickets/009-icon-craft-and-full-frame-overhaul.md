@@ -18,7 +18,7 @@ Overhaul all 140 curated v0.1 **Main Icons** and Sector 1/2 **Modifiers** across
 - **Typography legibility upgrade across all 7 symbol sets:**
   - Enlarge text-primary Main Icons (`C2`, `CA`, `SF`, `SOF`, `EOD`, `MP`, `SEC`, `EW`, `MI`, `HQ`, `MIL`) to `28–30u` (2-char) / `22–24u` (3-char) inside the Construction Octagon.
   - Rebalance compound graphic + role-label layouts across Sets `01`, `02`, `15`, `20`, `30`, and `35` so role codes (`A`, `F`, `F/B`, `EW`, `CIV`, `A/A`..`ASM`, `TOC`, `H`, `CV`..`LE`, `NS`, `UUV`) increase from `9.5–13u` to `15–20u`.
-  - Widen Sector 1/2 graphical and textual modifiers (`Airborne`, `Air Assault`, `Mountain`, `Amphibious`, `Tracked`, `Wheeled`, `ATK`, `MOT`, `ASW`, etc.) into the expanded `[76, 124]` modifier bands with `11–13u` lettering.
+  - Adapt Sector 1/2 graphical and textual modifiers (`Airborne`, `Air Assault`, `Mountain`, `Amphibious`, `Tracked`, `Wheeled`, `ATK`, `MOT`, `ASW`, etc.) to each frame's contour-aware `sector1` / `sector2` bounds (`y ∈ [58, 68]` / `[132, 142]`, `xSpan` with `inset >= 5u`, respecting the universal `[88, 112]` fallback sub-box on angled Air/Subsurface Hostile frames) with `10.5–12u` lettering.
 - **Update geometry contract tests (`packages/core/test/symbol-sets.test.ts`):**
   - Replace the single static rectangle assertion with dual-contract validation: full-frame entities validated against `frame.contour.containsPoint(...)` (or clip-path containment) across all 4 primary affiliations, and octagon entities validated against the 8-vertex Construction Octagon across all 4 primary affiliations.
   - Preserve strict tree-shaking isolation across `@mil-std-icons/core/sets/*` (`packages/core/test/tree-shaking.test.ts`).

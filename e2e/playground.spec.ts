@@ -649,9 +649,37 @@ test.describe('MIL-STD Icons Playground', () => {
     await page.getByTestId('lab-surface-current').click();
     await expect(lab.getByTestId('readability-swatch')).toHaveCount(100);
 
-    // Verify 2x inspection loupe toggle and global theme/mode synchronization
+    // Verify 2x inspection loupe toggle keeps even tall 48px-64px HQ symbols strictly inside their swatch box
     await page.getByTestId('lab-zoom-2x').click();
     await expect(lab).toHaveAttribute('data-lab-zoom', '2');
+    const loupeOverflow = await page.evaluate(() => {
+      const swatches = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-testid="readability-lab"] [data-testid="readability-swatch"]',
+        ),
+      );
+      const failures: string[] = [];
+      for (const swatch of swatches) {
+        const svg = swatch.querySelector<SVGSVGElement>('svg[role="img"]');
+        if (!svg) continue;
+        const swatchRect = swatch.getBoundingClientRect();
+        const svgRect = svg.getBoundingClientRect();
+        const tol = 1.5;
+        if (
+          svgRect.left < swatchRect.left - tol ||
+          svgRect.right > swatchRect.right + tol ||
+          svgRect.top < swatchRect.top - tol ||
+          svgRect.bottom > swatchRect.bottom + tol
+        ) {
+          const scale = swatch.getAttribute('data-scale') ?? '?';
+          const id = svg.getAttribute('data-sidc') ?? svg.getAttribute('data-marker') ?? 'unknown';
+          failures.push(`${id}@${scale}px overflowed 2x swatch`);
+        }
+      }
+      return failures;
+    });
+    expect(loupeOverflow).toEqual([]);
+
     await page.getByTestId('lab-zoom-1x').click();
     await expect(lab).toHaveAttribute('data-lab-zoom', '1');
 
