@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@mil-std-icons/core": ["../core/src/index.ts"],
+      "@mil-std-icons/core/cot": ["../core/src/cot.ts"],
+      "@mil-std-icons/core/maplibre": ["../core/src/maplibre.ts"],
+      "@mil-std-icons/core/sets/*": ["../core/src/sets/*.ts"]
+    }
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

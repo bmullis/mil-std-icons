@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@mil-std-icons/core": ["../../packages/core/src/index.ts"],
+      "@mil-std-icons/core/cot": ["../../packages/core/src/cot.ts"],
+      "@mil-std-icons/core/maplibre": ["../../packages/core/src/maplibre.ts"],
+      "@mil-std-icons/core/sets/*": ["../../packages/core/src/sets/*.ts"],
+      "@mil-std-icons/react": ["../../packages/react/src/index.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}
