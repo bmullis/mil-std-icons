@@ -1,0 +1,48 @@
+name: Symbol or Modifier Request
+description: Request a MIL-STD-2525D/E or APP-6D/E entity icon, Sector 1/2 modifier, or CoT tactical marker.
+title: "[Symbol]: "
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: symbol_set
+    attributes:
+      label: Symbol Set or Category
+      options:
+        - "01 — Air"
+        - "02 — Air Missile"
+        - "10 — Land Unit"
+        - "15 — Land Equipment"
+        - "20 — Land Installations"
+        - "30 — Sea Surface"
+        - "35 — Sea Subsurface"
+        - "CoT Non-Atom Tactical Marker"
+        - "New Symbol Set (e.g. Space, Control Measures, Activities, Cyberspace)"
+    validations:
+      required: true
+
+  - type: input
+    id: code
+    attributes:
+      label: Entity Code, Modifier Code, or CoT Type
+      description: Provide the 6-digit Entity Code, 2-digit Sector 1/2 Modifier code, full 20-digit SIDC, or CoT Type.
+      placeholder: "Entity 121100 / Modifier 1: 01 / CoT b-m-p-s-p-loc"
+    validations:
+      required: true
+
+  - type: input
+    id: standard_ref
+    attributes:
+      label: Standard Reference
+      description: MIL-STD-2525D/E or APP-6D/E table/section name or operational name.
+      placeholder: "MIL-STD-2525D Table D-II — Land Unit Entities"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Use case & visual notes
+      description: Describe where this symbol is used (e.g. map markers at 24px, TAK feed) and any full-frame vs. octagon layout considerations.
+    validations:
+      required: true

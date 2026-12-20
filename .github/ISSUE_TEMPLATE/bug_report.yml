@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a bug in SIDC parsing, SVG rendering, CoT translation, MapLibre integration, or React components.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what happened vs. what you expected.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Affected package
+      options:
+        - "@mil-std-icons/core"
+        - "@mil-std-icons/core/cot"
+        - "@mil-std-icons/core/maplibre"
+        - "@mil-std-icons/core/sets/*"
+        - "@mil-std-icons/react"
+        - "apps/playground"
+    validations:
+      required: true
+
+  - type: input
+    id: sidc_or_cot
+    attributes:
+      label: SIDC or CoT Type (if applicable)
+      description: Provide the exact 20-digit SIDC or CoT Type string that reproduces the issue.
+      placeholder: "10031000001211000000 or a-f-G-U-C-I"
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps / minimal snippet
+      description: Include render options (`size`, `theme`, `themeMode`, `opticalSizing`, `detail`) and a minimal code snippet.
+      render: ts
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Package version, Node.js/browser/bundler/React/MapLibre versions.
+      placeholder: "@mil-std-icons/core 0.1.0, Node 22, Chrome 135"
+    validations:
+      required: true

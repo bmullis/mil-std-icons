@@ -5,18 +5,43 @@
   "type": "module",
   "sideEffects": false,
   "license": "MIT OR Apache-2.0",
+  "homepage": "https://github.com/bmullis/mil-std-icons#readme",
+  "bugs": {
+    "url": "https://github.com/bmullis/mil-std-icons/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/bmullis/mil-std-icons.git",
     "directory": "packages/react"
   },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "mil-std-2525",
+    "mil-std-2525d",
+    "mil-std-2525e",
+    "app-6",
+    "app-6d",
+    "sidc",
+    "tactical-symbology",
+    "military-symbols",
+    "cot",
+    "cursor-on-target",
+    "tak",
+    "react",
+    "svg",
+    "ssr",
+    "typescript"
+  ],
   "engines": {
     "node": ">=20"
   },
   "files": [
     "dist",
     "LICENSE-MIT",
-    "LICENSE-APACHE"
+    "LICENSE-APACHE",
+    "README.md"
   ],
   "exports": {
     ".": {
