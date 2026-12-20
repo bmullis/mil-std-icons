@@ -629,6 +629,218 @@ pre,
   word-break: break-all;
 }
 
+/* ─── Multi-Scale Readability Lab ────────────────────────────────────────── */
+
+.lab-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.lab-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background-color: var(--bg-panel);
+  container-type: inline-size;
+}
+
+.lab-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 760px;
+}
+
+.lab-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-strong);
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.lab-table thead th.lab-col-symbol {
+  text-align: left;
+  inset-inline-start: 0;
+  z-index: 3;
+  min-width: 240px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.lab-scale-heading {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--accent-text);
+}
+
+.lab-scale-ratio {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.lab-table tbody th.lab-row-header {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background-color: var(--bg-panel);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.lab-table tbody td.lab-scale-cell {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.lab-table tbody tr:last-child th.lab-row-header,
+.lab-table tbody tr:last-child td.lab-scale-cell {
+  border-bottom: 0;
+}
+
+.lab-symbol-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lab-symbol-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lab-load-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lab-load-btn:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.lab-category-pill {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.lab-symbol-note {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.lab-swatch-strip {
+  display: inline-flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+}
+
+.lab-swatch-strip--compare {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lab-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--stage-border);
+  background-color: var(--stage-bg);
+  color: var(--stage-text);
+  min-width: 72px;
+  min-height: 54px;
+}
+
+.lab-swatch__canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+}
+
+.lab-swatch__zoom-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+}
+
+.lab-swatch--zoom-2x {
+  min-width: 112px;
+  min-height: 92px;
+  padding: 20px 24px;
+}
+
+.lab-swatch--zoom-2x .lab-swatch__zoom-box {
+  transform: scale(2);
+}
+
+.lab-swatch__label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--stage-text-secondary);
+  line-height: 1;
+}
+
+@container (width < 720px) {
+  .lab-table thead th.lab-col-symbol {
+    min-width: 180px;
+  }
+}
+
 /* ─── Catalog Section ────────────────────────────────────────────────────── */
 
 .catalog-summary {

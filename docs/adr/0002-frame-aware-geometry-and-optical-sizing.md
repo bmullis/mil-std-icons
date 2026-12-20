@@ -1,0 +1,32 @@
+# Frame-Aware Geometry, Optical Sizing, and Opt-In Detail LOD
+
+We are upgrading the `@mil-std-icons/core` SVG rendering pipeline from a single conservative rectangular safe zone with fixed viewBox strokes to a **frame-aware geometry system** (full-frame contour attachment plus the MIL-STD-2525D/E Construction Octagon), paired with **automatic optical sizing by default** (`opticalSizing: true`) and an **opt-in `detail: 'full' | 'auto' | 'compact'` LOD mode** (default `'full'`). This resolves both full-frame proportion/collision defects and small-scale (`20px–36px`) map legibility loss while keeping default output spec-faithful and never silently dropping tactical modifiers.
+
+## Key Decisions
+
+1. **Frame-aware full-frame contour attachment + MIL-STD Construction Octagon:**
+   - `FrameGeometry` exposes analytical inner contour anchors (`nw`, `ne`, `se`, `sw`, `top`, `bottom`, `left`, `right`), horizontal/vertical chord helpers (`xSpan(y)`, `ySpan(x)`), and an inner frame clip path so MIL-STD-2525D/E full-frame **Main Icons** (such as Infantry `X`, Amphibious wave, Reconnaissance `/`, Signal, Medical `+`, Supply bar, Air Defense dome, Anti-Tank `^`, Motorized `|`, and Hospital) attach cleanly edge-to-edge across Friend (rectangle), Hostile (diamond), Neutral (square), and Unknown (quatrefoil) **Frames**.
+   - Standalone center-zone **Main Icons** use a standardized 8-vertex **Construction Octagon** (`x ∈ [56, 144]`, `y ∈ [70, 130]`, chamfered corners) with widened Sector 1/2 **Modifier** bands (`x ∈ [76, 124]`), reclaiming horizontal center width while maintaining safe clearance inside angled Hostile diamonds and Air/Subsurface open arches.
+   - `FRAME_SAFE_ZONE` remains exported for compatibility, while icon definitions declare or compute geometry against the richer `IconRenderContext` (`frame.contour` and `octagon`).
+2. **Automatic optical sizing enabled by default (`opticalSizing: true`):**
+   - `renderSymbol`, `renderCotSymbol`, `@mil-std-icons/core/maplibre`, and `@mil-std-icons/react` enable `opticalSizing: true` by default.
+   - Below `size = 64` CSS px, smooth non-linear compensation curves boost frame stroke (`m_frame`), interior main/fine icon strokes (`m_icon`, `m_fine`), outer dark-map halos (`m_halo`), and typography (`m_font`) so frame strokes stay `≥ 1.25 CSS px` and interior strokes stay `≥ 0.96 CSS px` at `20px–24px`, converging smoothly to exact `1.0×` spec proportions (`4.0` base units) at `64px+`.
+   - Callers needing strictly linear MIL-STD vector scaling (e.g., print charts, vector CAD exports, or explicit caller-tuned `strokeWidth`) pass `opticalSizing: false`.
+3. **Opt-in `detail: 'full' | 'auto' | 'compact'` LOD (default `'full'`):**
+   - `detail` defaults to `'full'` so every **Modifier**, **Status** bar, **HQ/Task Force/Dummy** mark, and **Amplifier** present in a **SIDC** is faithfully drawn unless the consumer explicitly opts into simplification.
+   - Consumers operating dense, zoomed-out map displays (such as Rusty TAK at `20px–32px`) may pass `detail: 'auto'` (size-triggered suppression of sub-threshold Sector 1/2 modifiers `< 32px`, lower mobility/towed-array `< 28px`, and upper echelon/TF `< 24px`) or `detail: 'compact'` (always simplified exterior/secondary detail while preserving Frame, Main Icon, Status, HQ, and Context badge).
+   - Generated `ariaLabel` and `<title>` strings always retain the complete **SIDC** description regardless of `detail` mode so accessibility never degrades under LOD.
+
+## Considered Options
+
+- **Keep a single rectangular safe zone (`68..132 × 74..126`) for all icons:** Simple to validate with an axis-aligned bounding-box test, but wastes over 80% of Friendly Land Unit frame area, violates MIL-STD-2525D/E full-frame iconography, and causes unavoidable collisions on compound icons like Amphibious Infantry (`10/121101`).
+- **Use CSS/SVG `vector-effect="non-scaling-stroke"` instead of programmatic optical curves:** Breaks consistency across Canvas 2D / MapLibre image rasterization (`pixelRatio` scaling treats non-scaling strokes inconsistently across engines), cannot scale outer halos or typography, and makes large `128px+` icons look spindly. Programmatic viewBox-space compensation works identically across DOM SVG, SSR, Canvas, and WebGL textures.
+- **Make `opticalSizing` opt-in (`false` by default):** Leaves out-of-the-box map markers at `20px–32px` washed out with sub-pixel hairlines unless every caller discovers and enables a flag. Making `opticalSizing: true` the default delivers crisp map readability immediately while remaining a no-op (`1.0×`) at `64px+` and trivially reversible via `opticalSizing: false`.
+- **Enable `detail: 'auto'` LOD by default:** Silently omitting echelon, mobility, or Sector 1/2 modifiers at small sizes can hide tactically critical information (e.g., distinguishing Airborne Infantry from standard Infantry or a Battalion from a Company) without the operator or developer opting in. Keeping `detail: 'full'` as the default guarantees zero silent data loss.
+
+## Consequences
+
+- **Unit geometry tests evolve from one static rectangle to two contracts:** `packages/core/test/symbol-sets.test.ts` must validate full-frame entities against frame-contour containment (no extrusion past `frame.fillPath`) and center-zone entities against the 8-vertex Construction Octagon across all four primary affiliation shapes.
+- **Dynamic `viewBox` padding varies gently below `64px`:** Because optical sizing thickens strokes and halos below `64px`, `renderSymbol`'s automatic `viewBox` padding grows by a few base units at small sizes so strokes never clip; map consumers using `computeMapLibreIconOffset` remain exact because `anchor` is derived from the computed `viewBox`.
+- **Cache keys for rasterized map sprites should include `size`, `opticalSizing`, and `detail`:** Since output SVG geometry below `64px` now depends on `size` (when `opticalSizing: true`) and `detail`, map engines caching rasterized sprites by SIDC must key caches by rendered options.
+- **Ground-truth quantitative spec:** Exact contour coordinates, 140-entity classification, and optical curves live in [Small-Scale Readability & Frame-Aware Geometry Study](../research/small-scale-readability-and-frame-geometry.md) and are implemented across staged tickets [008](../tickets/008-frame-aware-geometry-engine.md), [009](../tickets/009-icon-craft-and-full-frame-overhaul.md), and [010](../tickets/010-optical-sizing-and-detail-lod.md).
