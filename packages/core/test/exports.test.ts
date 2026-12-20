@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -87,5 +87,18 @@ describe('@mil-std-icons/core entrypoints', () => {
         './sets/*',
       ]),
     );
+
+    // Ensure only the 8 public symbol-set subpaths live under src/sets/ (no internal helpers reachable via ./sets/*)
+    const setFiles = readdirSync(resolve(packageDir, 'src/sets')).sort();
+    expect(setFiles).toEqual([
+      'air-missile.ts',
+      'air.ts',
+      'core.ts',
+      'land-equipment.ts',
+      'land-installations.ts',
+      'land-unit.ts',
+      'sea-subsurface.ts',
+      'sea-surface.ts',
+    ]);
   });
 });

@@ -1,8 +1,8 @@
 import type { SymbolSetDefinition } from '../registry/types.js';
+import { entity, fineStroke, mainStroke, mod1Label, mod2Label } from '../sets-helpers.js';
 import { svgLine, svgPath, svgTextElement } from '../svg/builders.js';
 import type { SvgElementNode } from '../svg/types.js';
 import type { ResolvedThemeTokens } from '../themes/types.js';
-import { entity, fineStroke, mainStroke, mod1Label, mod2Label } from './_helpers.js';
 
 /** Classic MIL-STD-2525D/E vertical missile body centered inside `FRAME_SAFE_ZONE.mainIcon`. */
 function missileBody(tokens: ResolvedThemeTokens, cx = 100): readonly SvgElementNode[] {

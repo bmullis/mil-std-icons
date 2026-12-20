@@ -2,10 +2,10 @@ import type {
   EntityIconDefinition,
   IconGraphic,
   ModifierIconDefinition,
-} from '../registry/types.js';
-import { svgTextElement } from '../svg/builders.js';
-import type { SvgAttributes, SvgElementNode } from '../svg/types.js';
-import type { ResolvedThemeTokens } from '../themes/types.js';
+} from './registry/types.js';
+import { svgTextElement } from './svg/builders.js';
+import type { SvgAttributes, SvgElementNode } from './svg/types.js';
+import type { ResolvedThemeTokens } from './themes/types.js';
 
 function roundStroke(value: number): number {
   return Math.round(value * 100) / 100;

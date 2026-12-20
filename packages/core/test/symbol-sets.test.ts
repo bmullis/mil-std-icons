@@ -468,4 +468,34 @@ describe('Core Tactical Pack Symbol Sets (Ticket 004)', () => {
       }
     }
   });
+
+  it('renders Air Rotary Wing (01/110200) as two separate bow-tie triangle polygons matching Land Unit Aviation (10/120600)', () => {
+    const airRotary = renderSymbol(buildSidc({ symbolSet: '01', entityCode: '110200' }), {
+      sets: [airSymbolSet],
+    });
+    const landRotary = renderSymbol(buildSidc({ symbolSet: '10', entityCode: '120600' }), {
+      sets: [landUnitSymbolSet],
+    });
+
+    const airMainIcon = findElementsByAttr(airRotary.ast, 'data-layer', 'main-icon')[0];
+    const landMainIcon = findElementsByAttr(landRotary.ast, 'data-layer', 'main-icon')[0];
+    expect(airMainIcon).toBeDefined();
+    expect(landMainIcon).toBeDefined();
+
+    const airPolygons = (airMainIcon?.children ?? []).filter(
+      (node): node is SvgElementNode => node.kind === 'element' && node.tag === 'polygon',
+    );
+    const landPolygons = (landMainIcon?.children ?? []).filter(
+      (node): node is SvgElementNode => node.kind === 'element' && node.tag === 'polygon',
+    );
+
+    expect(airPolygons).toHaveLength(2);
+    expect(airPolygons.map((node) => node.attrs?.points)).toEqual([
+      '74,88 100,100 74,112',
+      '126,88 100,100 126,112',
+    ]);
+    expect(airPolygons.map((node) => node.attrs?.points)).toEqual(
+      landPolygons.map((node) => node.attrs?.points),
+    );
+  });
 });

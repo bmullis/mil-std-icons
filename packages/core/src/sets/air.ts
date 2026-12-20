@@ -1,7 +1,4 @@
 import type { SymbolSetDefinition } from '../registry/types.js';
-import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
-import type { SvgElementNode } from '../svg/types.js';
-import type { ResolvedThemeTokens } from '../themes/types.js';
 import {
   entity,
   fineStroke,
@@ -11,7 +8,10 @@ import {
   mod2Label,
   solidFill,
   solidStroked,
-} from './_helpers.js';
+} from '../sets-helpers.js';
+import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
+import type { SvgElementNode } from '../svg/types.js';
+import type { ResolvedThemeTokens } from '../themes/types.js';
 
 /** Classic MIL-STD-2525D/E fixed-wing bow-tie aircraft glyph (centered inside `mainIcon`). */
 function fixedWingGlyph(tokens: ResolvedThemeTokens, yOffset = 0, filled = false): SvgElementNode {
@@ -33,12 +33,10 @@ function fixedWingRole(
   return [fixedWingGlyph(tokens, -7, false), mainText(label, tokens, 114, fontSize)];
 }
 
-/** Classic MIL-STD-2525D/E rotary-wing bow-tie silhouette. */
-function rotaryWingGlyph(tokens: ResolvedThemeTokens, filled = true): SvgElementNode {
-  return svgPolygon(
-    '74,88 100,100 74,112 74,88 126,88 126,112 100,100',
-    filled ? solidStroked(tokens, 0.4) : mainStroke(tokens, 0.72),
-  );
+/** Classic MIL-STD-2525D/E rotary-wing bow-tie silhouette (two opposing triangles meeting at center). */
+function rotaryWingGlyph(tokens: ResolvedThemeTokens, filled = true): readonly SvgElementNode[] {
+  const attrs = filled ? solidStroked(tokens, 0.4) : mainStroke(tokens, 0.72);
+  return [svgPolygon('74,88 100,100 74,112', attrs), svgPolygon('126,88 100,100 126,112', attrs)];
 }
 
 /**
@@ -75,9 +73,9 @@ export const airSymbolSet: SymbolSetDefinition = {
       fixedWingRole(tokens, 'R', 13),
     ),
     '110113': entity('110113', 'Utility Aircraft', ({ tokens }) => fixedWingRole(tokens, 'U', 13)),
-    '110200': entity('110200', 'Rotary Wing Aircraft', ({ tokens }) => [
+    '110200': entity('110200', 'Rotary Wing Aircraft', ({ tokens }) =>
       rotaryWingGlyph(tokens, true),
-    ]),
+    ),
     '110300': entity('110300', 'Unmanned Aircraft', ({ tokens }) => [
       svgPolygon('74,90 100,104 126,90 100,114', solidStroked(tokens, 0.4)),
     ]),

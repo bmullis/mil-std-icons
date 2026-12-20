@@ -1,7 +1,4 @@
 import type { SymbolSetDefinition } from '../registry/types.js';
-import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
-import type { SvgElementNode } from '../svg/types.js';
-import type { ResolvedThemeTokens } from '../themes/types.js';
 import {
   entity,
   fineStroke,
@@ -10,7 +7,10 @@ import {
   mod1Label,
   mod2Label,
   solidFill,
-} from './_helpers.js';
+} from '../sets-helpers.js';
+import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
+import type { SvgElementNode } from '../svg/types.js';
+import type { ResolvedThemeTokens } from '../themes/types.js';
 
 /** Classic MIL-STD-2525D/E submarine hull with conning tower / sail. */
 function submarineHull(tokens: ResolvedThemeTokens, yOffset = 0): readonly SvgElementNode[] {

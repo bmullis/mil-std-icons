@@ -1,5 +1,4 @@
 import type { SymbolSetDefinition } from '../registry/types.js';
-import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
 import {
   entity,
   fineStroke,
@@ -8,7 +7,8 @@ import {
   mod1Label,
   mod2Label,
   solidFill,
-} from './_helpers.js';
+} from '../sets-helpers.js';
+import { svgCircle, svgLine, svgPath, svgPolygon, svgRect } from '../svg/builders.js';
 
 /**
  * MIL-STD-2525D/E & APP-6D/E Symbol Set `20` — Land Installations.
