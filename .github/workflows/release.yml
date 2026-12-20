@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run verification and pack tarballs without publishing to npm"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Verify, Pack, and Publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Dry-run pack and inspect tarballs
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: |
+          PACK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$PACK_DIR"' EXIT
+          pnpm --filter @mil-std-icons/core --filter @mil-std-icons/react pack --pack-destination "$PACK_DIR"
+          ls -lh "$PACK_DIR"
+          for tarball in "$PACK_DIR"/*.tgz; do
+            echo "=== $tarball ==="
+            tar -tzf "$tarball"
+          done
+          echo "=== @mil-std-icons/react packed package.json ==="
+          tar -xOzf "$PACK_DIR"/mil-std-icons-react-*.tgz package/package.json
+
+      - name: Publish packages to npm
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm -r --filter @mil-std-icons/core --filter @mil-std-icons/react publish --access public --provenance --no-git-checks
