@@ -1,6 +1,6 @@
 {
   "name": "@mil-std-icons/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency TypeScript and SVG tactical symbology library (MIL-STD-2525D/E & APP-6D/E).",
   "type": "module",
   "sideEffects": false,
