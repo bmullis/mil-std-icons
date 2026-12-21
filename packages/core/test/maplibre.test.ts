@@ -6,6 +6,10 @@ import {
   renderSymbol,
   SIDC_HQ_TASK_FORCE_DUMMY,
   SIDC_SYMBOL_SETS,
+  type SymbolSetDefinition,
+  svgCircle,
+  svgLine,
+  svgPath,
   THEME_NAMES,
 } from '../src/index.js';
 import {
@@ -22,6 +26,7 @@ import {
   svgToDataUri,
 } from '../src/maplibre.js';
 import { landUnitSymbolSet } from '../src/sets/land-unit.js';
+import { entity, unframedFill, unframedHaloStroke, unframedStroke } from '../src/sets-helpers.js';
 
 const INFANTRY_SIDC = '10031000001211000000';
 const HQ_INFANTRY_SIDC = buildSidc({
@@ -120,6 +125,105 @@ describe('@mil-std-icons/core/maplibre', () => {
 
       expect(Math.abs(dx)).toBeLessThanOrEqual(0.5);
       expect(dy).toBeLessThan(0);
+    });
+
+    it('computes exact MapLibre pixel offsets for bottom-tip, center, and custom Point2D Control Measure (25) anchors across optical sizes', async () => {
+      const mockControlMeasures: SymbolSetDefinition = {
+        code: '25',
+        id: 'cm-maplibre-test',
+        name: 'Control Measures MapLibre Test',
+        entities: {
+          '130100': entity(
+            '130100',
+            'Checkpoint Pin',
+            (ctx) => {
+              const d = 'M 100 50 L 130 96 L 100 155 L 70 96 Z';
+              const halo = unframedHaloStroke(ctx);
+              return [
+                ...(halo !== undefined ? [svgPath(d, halo)] : []),
+                svgPath(d, unframedFill(ctx)),
+              ];
+            },
+            { layout: 'unframed', anchor: 'bottom-tip' },
+          ),
+          '130200': entity(
+            '130200',
+            'Target Reference Point',
+            (ctx) => [
+              svgPath('M 100 60 V 140 M 60 100 H 140', unframedStroke(ctx)),
+              svgCircle(100, 100, 5, { fill: ctx.tokens.frameStroke }),
+            ],
+            { layout: 'unframed', anchor: 'center' },
+          ),
+          '130300': entity(
+            '130300',
+            'Offset Flag',
+            (ctx) => [
+              svgLine(76, 48, 76, 152, unframedStroke(ctx)),
+              svgPath('M 76 48 L 132 68 L 76 88 Z', unframedFill(ctx)),
+            ],
+            { layout: 'unframed', anchor: { x: 76, y: 152 } },
+          ),
+        },
+      };
+
+      const pinSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+        entityCode: '130100',
+      });
+      const trpSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+        entityCode: '130200',
+      });
+      const flagSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+        entityCode: '130300',
+      });
+
+      for (const size of [20, 32, 64] as const) {
+        const scale = size / 160;
+
+        // bottom-tip pin shifts strictly upward by 55 base units (155 - 100) * scale
+        const pin = renderSymbol(pinSidc, {
+          size,
+          theme: 'low-light',
+          sets: [mockControlMeasures],
+        });
+        const [pinDx, pinDy] = computeMapLibreIconOffset(pin.width, pin.height, pin.anchor);
+        expect(Math.abs(pinDx)).toBeLessThanOrEqual(0.05);
+        expect(pinDy).toBeCloseTo(-55 * scale, 1);
+
+        // center-anchored TRP produces near-zero [0, 0] offset (exact [0, 0] at 64px)
+        const trp = renderSymbol(trpSidc, {
+          size,
+          theme: 'low-light',
+          sets: [mockControlMeasures],
+        });
+        const [trpDx, trpDy] = computeMapLibreIconOffset(trp.width, trp.height, trp.anchor);
+        expect(Math.abs(trpDx)).toBeLessThanOrEqual(0.05);
+        expect(Math.abs(trpDy)).toBeLessThanOrEqual(0.05);
+        if (size === 64) {
+          expect([trpDx, trpDy]).toEqual([0, 0]);
+        }
+
+        // off-center Point2D anchor shifts right (+24 * scale) and upward (-52 * scale)
+        const flag = renderSymbol(flagSidc, { size, sets: [mockControlMeasures] });
+        const [flagDx, flagDy] = computeMapLibreIconOffset(flag.width, flag.height, flag.anchor);
+        expect(flagDx).toBeCloseTo(24 * scale, 1);
+        expect(flagDy).toBeCloseTo(-52 * scale, 1);
+      }
+
+      // End-to-end MapLibre rasterization preserves exact logical iconOffset at pixelRatio: 2
+      const { rasterizeImageData } = createMockRasterizer();
+      const rasterized = await renderSymbolToImageData(pinSidc, {
+        size: 64,
+        pixelRatio: 2,
+        theme: 'low-light',
+        sets: [mockControlMeasures],
+        rasterizeImageData,
+      });
+      expect(rasterized.iconOffset).toEqual([0, -22]);
+      expect(rasterized.rendered.svg).not.toContain('data-layer="frame-group"');
     });
 
     it('rejects non-positive or non-finite inputs', () => {

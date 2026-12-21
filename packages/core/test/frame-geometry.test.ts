@@ -8,16 +8,24 @@ import {
   CONSTRUCTION_OCTAGON,
   FRAME_SAFE_ZONE,
   type IconRenderContext,
+  measureSvgNodesBounds,
   parseSidc,
   renderSymbol,
+  resolveBattleDimension,
   resolveFrameContour,
   SECTOR1_FALLBACK_BOUNDS,
   SECTOR2_FALLBACK_BOUNDS,
   SIDC_STANDARD_IDENTITIES,
   SIDC_SYMBOL_SETS,
+  SPACE_CAP_Y,
   type SvgChildNode,
   type SvgElementNode,
   type SymbolSetDefinition,
+  svgCircle,
+  svgLine,
+  svgPath,
+  svgPolygon,
+  svgRect,
 } from '../src/index.js';
 import {
   entity,
@@ -32,11 +40,15 @@ import {
 
 const ALL_DIMENSIONS: readonly BattleDimension[] = [
   'air',
+  'space',
   'land-unit',
   'land-equipment',
   'land-installation',
   'sea-surface',
   'sea-subsurface',
+  'activity',
+  'cyberspace',
+  'control-measure',
 ];
 
 const ALL_SHAPES: readonly AffiliationPaletteKey[] = ['friend', 'hostile', 'neutral', 'unknown'];
@@ -45,11 +57,15 @@ const DIMENSION_TO_SYMBOL_SET: Readonly<
   Record<BattleDimension, (typeof SIDC_SYMBOL_SETS)[keyof typeof SIDC_SYMBOL_SETS]>
 > = {
   air: SIDC_SYMBOL_SETS.AIR,
+  space: SIDC_SYMBOL_SETS.SPACE,
   'land-unit': SIDC_SYMBOL_SETS.LAND_UNIT,
   'land-equipment': SIDC_SYMBOL_SETS.LAND_EQUIPMENT,
   'land-installation': SIDC_SYMBOL_SETS.LAND_INSTALLATIONS,
   'sea-surface': SIDC_SYMBOL_SETS.SEA_SURFACE,
   'sea-subsurface': SIDC_SYMBOL_SETS.SEA_SUBSURFACE,
+  activity: SIDC_SYMBOL_SETS.ACTIVITY,
+  cyberspace: SIDC_SYMBOL_SETS.CYBERSPACE,
+  'control-measure': SIDC_SYMBOL_SETS.CONTROL_MEASURE,
 };
 
 const SHAPE_TO_IDENTITY: Readonly<
@@ -553,7 +569,219 @@ describe('Deterministic XSS-Safe <clipPath> & IconRenderContext Integration', ()
         uniqueIds.add(buildFrameClipPathId(frame));
       }
     }
-    expect(uniqueIds.size).toBe(24);
+    expect(uniqueIds.size).toBe(40);
+  });
+});
+
+describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (60), and Control Measures (25)', () => {
+  it('resolves distinct battle dimensions for Space (05/06/50), Activities (40), Cyberspace (60), and Control Measures (25)', () => {
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.AIR)).toBe('air');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.AIR_MISSILE)).toBe('air');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SIGINT_AIR)).toBe('air');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SPACE)).toBe('space');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SPACE_MISSILE)).toBe('space');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SIGINT_SPACE)).toBe('space');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.ACTIVITY)).toBe('activity');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.CYBERSPACE)).toBe('cyberspace');
+    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.CONTROL_MEASURE)).toBe('control-measure');
+  });
+
+  it('produces exact top-cap-aware analytical contours for all 4 Space (05) affiliation shapes', () => {
+    for (const shape of ALL_SHAPES) {
+      const parsed = parseSidc(
+        buildSidc({
+          symbolSet: SIDC_SYMBOL_SETS.SPACE,
+          standardIdentity: SHAPE_TO_IDENTITY[shape],
+        }),
+      );
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) continue;
+
+      const frame = buildFrameGeometry(parsed.value);
+      expect(frame.dimension).toBe('space');
+      expect(frame.isOpenFrame).toBe(true);
+      expect(frame.isUnframed).toBe(false);
+      expect(frame.spaceCapPath).toBeDefined();
+
+      // Interior contour starts cleanly at the bottom of the Space top cap (y = SPACE_CAP_Y = 53)
+      const { contour } = frame;
+      expect(contour.top).toEqual({ x: 100, y: SPACE_CAP_Y });
+      expect(contour.xSpan(SPACE_CAP_Y - 0.1)).toBeNull();
+      expect(contour.containsPoint(100, SPACE_CAP_Y - 0.1)).toBe(false);
+      expect(contour.containsPoint(100, SPACE_CAP_Y)).toBe(true);
+      expect(contour.ySpan(100)?.[0]).toBeCloseTo(SPACE_CAP_Y, 6);
+      expect(contour.ySpan(100, 5)?.[0]).toBeCloseTo(SPACE_CAP_Y + 5, 6);
+
+      // Sector 1 band (y in [58, 68]) and Construction Octagon (y >= 70) maintain >= 5.0u / >= 17u clearance from the cap
+      expect(contour.sector1Bounds.minY).toBe(58);
+      expect(contour.sector1Bounds.minY - SPACE_CAP_Y).toBeGreaterThanOrEqual(5);
+      for (const vertex of CONSTRUCTION_OCTAGON.vertices) {
+        expect(vertex.y - SPACE_CAP_Y).toBeGreaterThanOrEqual(17);
+        expect(contour.containsPoint(vertex.x, vertex.y, 5.9)).toBe(true);
+      }
+    }
+
+    // Spot-check Space Neutral contour corners align with cap bottom y = 53
+    const spaceNeutral = resolveFrameContour('space', 'neutral');
+    expect(spaceNeutral.nw).toEqual({ x: 45, y: SPACE_CAP_Y });
+    expect(spaceNeutral.ne).toEqual({ x: 155, y: SPACE_CAP_Y });
+    expect(spaceNeutral.xSpan(SPACE_CAP_Y)).toEqual([45, 155]);
+
+    // Spot-check Space Hostile cap chord at y = 53 matches roof intersection [85.7, 114.3]
+    const spaceHostile = resolveFrameContour('space', 'hostile');
+    const hostileCapSpan = spaceHostile.xSpan(SPACE_CAP_Y);
+    expect(hostileCapSpan?.[0]).toBeCloseTo(85.7, 2);
+    expect(hostileCapSpan?.[1]).toBeCloseTo(114.3, 2);
+
+    // Spot-check Space Friend cap chord at y = 53 matches dome intersection [71.43, 128.57]
+    const spaceFriend = resolveFrameContour('space', 'friend');
+    const friendCapSpan = spaceFriend.xSpan(SPACE_CAP_Y);
+    expect(friendCapSpan?.[0]).toBeCloseTo(71.43, 2);
+    expect(friendCapSpan?.[1]).toBeCloseTo(128.57, 2);
+
+    // Spot-check Space Unknown cap chord at y = 53 matches top-lobe intersection [66.82, 133.18]
+    const spaceUnknown = resolveFrameContour('space', 'unknown');
+    const unknownCapSpan = spaceUnknown.xSpan(SPACE_CAP_Y);
+    expect(unknownCapSpan?.[0]).toBeCloseTo(66.82, 2);
+    expect(unknownCapSpan?.[1]).toBeCloseTo(133.18, 2);
+  });
+
+  it('keeps Activities (40) corner markers strictly inside the frame and >= 5.0u clear of Sector 1/2 and Construction Octagon', () => {
+    const distToRect = (
+      x: number,
+      y: number,
+      rect: { minX: number; minY: number; maxX: number; maxY: number },
+    ): number => {
+      const dx = Math.max(0, rect.minX - x, x - rect.maxX);
+      const dy = Math.max(0, rect.minY - y, y - rect.maxY);
+      return Math.hypot(dx, dy);
+    };
+
+    for (const shape of ALL_SHAPES) {
+      const parsed = parseSidc(
+        buildSidc({
+          symbolSet: SIDC_SYMBOL_SETS.ACTIVITY,
+          standardIdentity: SHAPE_TO_IDENTITY[shape],
+        }),
+      );
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) continue;
+
+      const frame = buildFrameGeometry(parsed.value);
+      expect(frame.dimension).toBe('activity');
+      expect(frame.isOpenFrame).toBe(false);
+      expect(frame.isUnframed).toBe(false);
+      expect(frame.activityCornerPaths).toHaveLength(2);
+
+      for (const pathD of frame.activityCornerPaths ?? []) {
+        const measured = measureSvgNodesBounds([svgPath(pathD)]);
+        expect(measured).toBeDefined();
+        if (measured === undefined) continue;
+
+        // Every corner path stays strictly within the frame bounding box and clear of Sector 1/2 & Octagon
+        const { minX, minY, maxX, maxY } = measured.bbox;
+        expect(minX).toBeGreaterThanOrEqual(frame.frameBBox.minX - 0.05);
+        expect(maxX).toBeLessThanOrEqual(frame.frameBBox.maxX + 0.05);
+        expect(minY).toBeGreaterThanOrEqual(frame.frameBBox.minY - 0.05);
+        expect(maxY).toBeLessThanOrEqual(frame.frameBBox.maxY + 0.05);
+
+        // Extract explicit path endpoints and check contour membership & clearance
+        const coords = pathD.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+        expect(coords.length).toBeGreaterThan(0);
+
+        const samplePoints: Array<readonly [number, number]> = [
+          [minX, minY],
+          [maxX, minY],
+          [minX, maxY],
+          [maxX, maxY],
+        ];
+        for (const [px, py] of samplePoints) {
+          expect(
+            distToRect(px, py, frame.contour.sector1Bounds),
+            `activity/${shape} corner clearance to sector1`,
+          ).toBeGreaterThanOrEqual(4.95);
+          expect(
+            distToRect(px, py, frame.contour.sector2Bounds),
+            `activity/${shape} corner clearance to sector2`,
+          ).toBeGreaterThanOrEqual(60);
+          expect(
+            CONSTRUCTION_OCTAGON.containsPoint(px, py),
+            `activity/${shape} corner outside octagon`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('produces closed ground contours for Cyberspace (60) and unframed square contours for Control Measures (25)', () => {
+    for (const shape of ALL_SHAPES) {
+      const cyberParsed = parseSidc(
+        buildSidc({
+          symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+          standardIdentity: SHAPE_TO_IDENTITY[shape],
+        }),
+      );
+      expect(cyberParsed.ok).toBe(true);
+      if (cyberParsed.ok) {
+        const cyber = buildFrameGeometry(cyberParsed.value);
+        expect(cyber.dimension).toBe('cyberspace');
+        expect(cyber.isOpenFrame).toBe(false);
+        expect(cyber.isUnframed).toBe(false);
+        expect(cyber.spaceCapPath).toBeUndefined();
+        expect(cyber.activityCornerPaths).toBeUndefined();
+        expect(cyber.contour).toBe(resolveFrameContour('land-unit', shape));
+      }
+
+      const cmParsed = parseSidc(
+        buildSidc({
+          symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+          standardIdentity: SHAPE_TO_IDENTITY[shape],
+        }),
+      );
+      expect(cmParsed.ok).toBe(true);
+      if (cmParsed.ok) {
+        const cm = buildFrameGeometry(cmParsed.value);
+        expect(cm.dimension).toBe('control-measure');
+        expect(cm.isOpenFrame).toBe(false);
+        expect(cm.isUnframed).toBe(true);
+        expect(cm.contour.nw).toEqual({ x: 45, y: 45 });
+        expect(cm.contour.se).toEqual({ x: 155, y: 155 });
+        expect(cm.contour.bottom).toEqual({ x: 100, y: 155 });
+        expect(cm.octagon.sector1).toEqual(cm.contour.sector1Bounds);
+      }
+    }
+  });
+
+  it('accurately measures SVG AST bounds including curved paths, elliptical arcs, and maxHalfStroke', () => {
+    const empty = measureSvgNodesBounds([]);
+    expect(empty).toBeUndefined();
+
+    const pinPath =
+      'M 100 52 C 76 52 60 69 60 91 C 60 116 100 148 100 148 C 100 148 140 116 140 91 C 140 69 124 52 100 52 Z';
+    const pinMeasured = measureSvgNodesBounds([
+      svgPath(pinPath, { stroke: '#000', 'stroke-width': 12 }),
+    ]);
+    expect(pinMeasured).toBeDefined();
+    expect(pinMeasured?.bbox.minX).toBeCloseTo(60, 1);
+    expect(pinMeasured?.bbox.maxX).toBeCloseTo(140, 1);
+    expect(pinMeasured?.bbox.minY).toBeCloseTo(52, 1);
+    expect(pinMeasured?.bbox.maxY).toBeCloseTo(148, 1);
+    expect(pinMeasured?.maxHalfStroke).toBe(6);
+
+    // Semicircular arc crest is analytically captured even though endpoints sit on y = 100
+    const arcMeasured = measureSvgNodesBounds([svgPath('M 60 100 A 40 40 0 0 1 140 100')]);
+    expect(arcMeasured?.bbox.minY).toBeCloseTo(60, 2);
+    expect(arcMeasured?.bbox.maxY).toBeCloseTo(100, 2);
+
+    // Primitive union across rect, circle, line, and polygon
+    const compound = measureSvgNodesBounds([
+      svgRect(70, 60, 60, 40),
+      svgCircle(100, 100, 30),
+      svgLine(50, 100, 150, 100, { stroke: '#000', 'stroke-width': 16 }),
+      svgPolygon('100,40 120,160 80,160'),
+    ]);
+    expect(compound?.bbox).toEqual({ minX: 50, minY: 40, maxX: 150, maxY: 160 });
+    expect(compound?.maxHalfStroke).toBe(8);
   });
 });
 

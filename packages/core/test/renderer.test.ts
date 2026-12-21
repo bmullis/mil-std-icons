@@ -20,12 +20,14 @@ import {
   type SvgDocument,
   type SvgElementNode,
   type SymbolSetDefinition,
+  svgCircle,
   svgLine,
   svgPath,
   svgRect,
   THEME_NAMES,
   type ViewBox,
 } from '../src/index.js';
+import { entity, unframedFill, unframedHaloStroke, unframedStroke } from '../src/sets-helpers.js';
 
 /**
  * Lightweight strict XML well-formedness check for serialized SVG strings:
@@ -870,6 +872,322 @@ describe('renderSymbol — Themes, Registry, XSS Safety, and Scaling', () => {
     };
     expect(() =>
       renderSymbol(buildSidc({ symbolSet: '10', entityCode: '121100' }), { sets: [badSet] }),
+    ).toThrow(RangeError);
+  });
+});
+
+describe('renderSymbol — Extended Frames (Space 05, Activities 40, Cyberspace 60) & Unframed Control Measures (25)', () => {
+  const PRIMARY_IDENTITIES = [
+    SIDC_STANDARD_IDENTITIES.FRIEND,
+    SIDC_STANDARD_IDENTITIES.HOSTILE,
+    SIDC_STANDARD_IDENTITIES.NEUTRAL,
+    SIDC_STANDARD_IDENTITIES.UNKNOWN,
+  ] as const;
+
+  it('renders Space (05/06/50) capped open-bottom arches across all 4 affiliations, 4 themes, resolved & css-vars, halos, and dashed Planned/Suspect strokes', () => {
+    for (const symbolSet of [
+      SIDC_SYMBOL_SETS.SPACE,
+      SIDC_SYMBOL_SETS.SPACE_MISSILE,
+      SIDC_SYMBOL_SETS.SIGINT_SPACE,
+    ] as const) {
+      for (const standardIdentity of PRIMARY_IDENTITIES) {
+        for (const theme of THEME_NAMES) {
+          for (const themeMode of ['resolved', 'css-vars'] as const) {
+            const sidc = buildSidc({ symbolSet, standardIdentity });
+            const result = renderSymbol(sidc, { theme, themeMode });
+
+            assertWellFormedSafeSvgXml(result.svg);
+            assertGeometryInsideViewBox(result.ast, result.viewBox);
+            expect(findElementsByAttr(result.ast, 'data-dimension', 'space')).toHaveLength(1);
+            expect(findElementsByAttr(result.ast, 'data-layer', 'frame-stroke')).toHaveLength(1);
+            expect(findElementsByAttr(result.ast, 'data-layer', 'space-cap')).toHaveLength(1);
+
+            const cap = findElementsByAttr(result.ast, 'data-layer', 'space-cap')[0];
+            if (themeMode === 'css-vars') {
+              expect(String(cap?.attrs?.fill ?? '')).toContain('var(--msi-frame-stroke-');
+            } else {
+              expect(String(cap?.attrs?.fill ?? '')).not.toContain('var(');
+            }
+
+            if (theme === 'low-light' || theme === 'high-contrast' || theme === 'monochrome') {
+              expect(findElementsByAttr(result.ast, 'data-layer', 'frame-halo')).toHaveLength(1);
+            }
+          }
+        }
+      }
+    }
+
+    // Dashed Planned/Anticipated & Suspect/Assumed/Pending strokes work cleanly on Space frames
+    const plannedSpace = renderSymbol(
+      buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.SPACE,
+        standardIdentity: SIDC_STANDARD_IDENTITIES.FRIEND,
+        status: SIDC_STATUSES.PLANNED_ANTICIPATED_SUSPECT,
+      }),
+      { theme: 'low-light' },
+    );
+    expect(findElementsByAttr(plannedSpace.ast, 'data-layer', 'space-cap')).toHaveLength(1);
+    expect(findElementsByAttr(plannedSpace.ast, 'data-layer', 'frame-halo')).toHaveLength(1);
+    expect(plannedSpace.svg).toContain('stroke-dasharray="10 6"');
+
+    // Space cap respects frame: false toggle while fill: false preserves cap
+    const noFillSpace = renderSymbol(buildSidc({ symbolSet: SIDC_SYMBOL_SETS.SPACE }), {
+      fill: false,
+    });
+    expect(findElementsByAttr(noFillSpace.ast, 'data-layer', 'frame-fill')).toHaveLength(0);
+    expect(findElementsByAttr(noFillSpace.ast, 'data-layer', 'space-cap')).toHaveLength(1);
+
+    const noFrameSpace = renderSymbol(buildSidc({ symbolSet: SIDC_SYMBOL_SETS.SPACE }), {
+      frame: false,
+    });
+    expect(findElementsByAttr(noFrameSpace.ast, 'data-layer', 'space-cap')).toHaveLength(0);
+  });
+
+  it('renders Activities (40) ground frames with top-corner interior tick bars across all 4 affiliations, 4 themes, resolved & css-vars, and dashed status', () => {
+    for (const standardIdentity of PRIMARY_IDENTITIES) {
+      for (const theme of THEME_NAMES) {
+        for (const themeMode of ['resolved', 'css-vars'] as const) {
+          const result = renderSymbol(
+            buildSidc({ symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, standardIdentity }),
+            { theme, themeMode },
+          );
+
+          assertWellFormedSafeSvgXml(result.svg);
+          assertGeometryInsideViewBox(result.ast, result.viewBox);
+          expect(findElementsByAttr(result.ast, 'data-dimension', 'activity')).toHaveLength(1);
+          expect(findElementsByAttr(result.ast, 'data-layer', 'frame')).toHaveLength(1);
+          const corners = findElementsByAttr(result.ast, 'data-layer', 'activity-corner');
+          expect(corners).toHaveLength(2);
+          for (const corner of corners) {
+            if (themeMode === 'css-vars') {
+              expect(String(corner.attrs?.fill ?? '')).toContain('var(--msi-frame-stroke-');
+            } else {
+              expect(String(corner.attrs?.fill ?? '')).not.toContain('var(');
+            }
+          }
+        }
+      }
+    }
+
+    const plannedActivity = renderSymbol(
+      buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.ACTIVITY,
+        standardIdentity: SIDC_STANDARD_IDENTITIES.HOSTILE,
+        status: SIDC_STATUSES.PLANNED_ANTICIPATED_SUSPECT,
+      }),
+      { theme: 'high-contrast' },
+    );
+    expect(plannedActivity.svg).toContain('stroke-dasharray="10 6"');
+    expect(findElementsByAttr(plannedActivity.ast, 'data-layer', 'activity-corner')).toHaveLength(
+      2,
+    );
+  });
+
+  it('renders Cyberspace (60) ground frames across all 4 affiliations with full Status, HQ/TF/Dummy, Context badge, and Exterior Amplifiers', () => {
+    for (const standardIdentity of PRIMARY_IDENTITIES) {
+      const result = renderSymbol(
+        buildSidc({
+          context: SIDC_CONTEXTS.SIMULATION,
+          symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+          standardIdentity,
+          status: SIDC_STATUSES.PRESENT_DAMAGED,
+          hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.FEINT_DUMMY_TASK_FORCE_HEADQUARTERS,
+          amplifier: SIDC_AMPLIFIERS.BRIGADE,
+        }),
+        { theme: 'low-light' },
+      );
+
+      assertWellFormedSafeSvgXml(result.svg);
+      assertGeometryInsideViewBox(result.ast, result.viewBox);
+      expect(findElementsByAttr(result.ast, 'data-dimension', 'cyberspace')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-layer', 'frame')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-status', 'damaged')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-layer', 'hq-staff')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-layer', 'task-force-bracket')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-layer', 'feint-dummy')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-amplifier', '18')).toHaveLength(1);
+      expect(findElementsByAttr(result.ast, 'data-badge', 'S')).toHaveLength(1);
+    }
+  });
+
+  it('renders unframed Control Measures (25) with crisp affiliation-colored fallback, dark-map halos, Planned dashed strokes, and zero enclosing frame', () => {
+    for (const standardIdentity of PRIMARY_IDENTITIES) {
+      for (const theme of THEME_NAMES) {
+        for (const themeMode of ['resolved', 'css-vars'] as const) {
+          const result = renderSymbol(
+            buildSidc({ symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, standardIdentity }),
+            { theme, themeMode },
+          );
+
+          assertWellFormedSafeSvgXml(result.svg);
+          assertGeometryInsideViewBox(result.ast, result.viewBox);
+          expect(result.fallback).toBe(true);
+          expect(findElementsByAttr(result.ast, 'data-layer', 'frame-group')).toHaveLength(0);
+          expect(findElementsByAttr(result.ast, 'data-layer', 'frame')).toHaveLength(0);
+          expect(findElementsByAttr(result.ast, 'data-layer', 'frame-stroke')).toHaveLength(0);
+          expect(
+            findElementsByAttr(result.ast, 'data-layer', 'control-measure-fallback'),
+          ).toHaveLength(1);
+
+          if (theme === 'low-light' || theme === 'high-contrast' || theme === 'monochrome') {
+            expect(
+              findElementsByAttr(result.ast, 'data-layer', 'control-measure-halo'),
+            ).toHaveLength(1);
+          } else {
+            expect(
+              findElementsByAttr(result.ast, 'data-layer', 'control-measure-halo'),
+            ).toHaveLength(0);
+          }
+
+          if (themeMode === 'css-vars') {
+            expect(result.svg).toContain('var(--msi-frame-stroke-');
+          }
+        }
+      }
+    }
+
+    // Planned / Anticipated status emits dashed strokes on unframed Control Measures
+    const plannedCm = renderSymbol(
+      buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+        standardIdentity: SIDC_STANDARD_IDENTITIES.HOSTILE,
+        status: SIDC_STATUSES.PLANNED_ANTICIPATED_SUSPECT,
+      }),
+      { theme: 'low-light' },
+    );
+    expect(plannedCm.svg).toContain('stroke-dasharray="10 6"');
+    expect(plannedCm.svg).toContain(LOW_LIGHT_THEME.affiliations.hostile.fill);
+    expect(plannedCm.svg).toContain(LOW_LIGHT_THEME.halo);
+  });
+
+  it('supports unframed registered Control Measure entities, custom bottom-tip/center/Point2D anchors, viewBox expansion, and HQ anchor precedence', () => {
+    const pinPath = 'M 100 50 L 130 96 L 100 162 L 70 96 Z';
+    const mockControlMeasures: SymbolSetDefinition = {
+      code: '25',
+      id: 'control-measures-mock',
+      name: 'Control Measures Mock',
+      entities: {
+        '130100': entity(
+          '130100',
+          'Checkpoint',
+          (ctx) => {
+            const haloAttrs = unframedHaloStroke(ctx);
+            return [
+              ...(haloAttrs !== undefined ? [svgPath(pinPath, haloAttrs)] : []),
+              svgPath(pinPath, unframedFill(ctx)),
+            ];
+          },
+          { layout: 'unframed', anchor: 'bottom-tip', clipToFrame: true },
+        ),
+        '130200': entity(
+          '130200',
+          'Target Reference Point',
+          (ctx) => {
+            const haloAttrs = unframedHaloStroke(ctx);
+            const cross = 'M 100 60 V 140 M 60 100 H 140';
+            return [
+              ...(haloAttrs !== undefined ? [svgPath(cross, haloAttrs)] : []),
+              svgPath(cross, unframedStroke(ctx)),
+              svgCircle(100, 100, 6, { fill: ctx.tokens.frameStroke }),
+            ];
+          },
+          { layout: 'unframed', anchor: 'center' },
+        ),
+        '130300': entity(
+          '130300',
+          'Offset Flag Point',
+          (ctx) => [
+            svgLine(72, 40, 72, 160, unframedStroke(ctx)),
+            svgPath('M 72 40 L 136 62 L 72 84 Z', unframedFill(ctx)),
+          ],
+          { layout: 'unframed', anchor: { x: 72, y: 160 } },
+        ),
+        '130400': entity('130400', 'Empty Bottom Tip', [], {
+          layout: 'unframed',
+          anchor: 'bottom-tip',
+        }),
+        '130500': entity('130500', 'Invalid Anchor', [svgCircle(100, 100, 10)], {
+          layout: 'unframed',
+          anchor: { x: Number.NaN, y: 100 },
+        }),
+      },
+    };
+
+    // 1. bottom-tip pin extends past default frameBBox (y = 162 > 155) -> viewBox expands & anchor matches tip exactly
+    const pin = renderSymbol(
+      buildSidc({ symbolSet: '25', standardIdentity: '3', entityCode: '130100' }),
+      { size: 64, theme: 'low-light', sets: [mockControlMeasures] },
+    );
+    assertWellFormedSafeSvgXml(pin.svg);
+    assertGeometryInsideViewBox(pin.ast, pin.viewBox);
+    expect(pin.fallback).toBe(false);
+    expect(findElementsByAttr(pin.ast, 'data-layer', 'frame-group')).toHaveLength(0);
+    expect(findElementsByAttr(pin.ast, 'data-layer', 'control-measure-fallback')).toHaveLength(0);
+    expect(findElementsByAttr(pin.ast, 'data-layer', 'main-icon')).toHaveLength(1);
+    expect(findElementsByAttr(pin.ast, 'data-layer', 'control-measure-halo')).toHaveLength(1);
+    // clipToFrame is ignored on unframed symbols
+    expect(pin.svg).not.toContain('clip-path=');
+    // Exact bottom-tip anchor at base (100, 162)
+    const scale64 = 64 / 160;
+    expect(pin.viewBox.minY + pin.viewBox.height).toBeGreaterThan(162);
+    expect(pin.anchor.x).toBeCloseTo((100 - pin.viewBox.minX) * scale64, 2);
+    expect(pin.anchor.y).toBeCloseTo((162 - pin.viewBox.minY) * scale64, 2);
+
+    // 2. center-anchored TRP -> anchor sits at geometric center of symmetric viewBox
+    const trp = renderSymbol(
+      buildSidc({ symbolSet: '25', standardIdentity: '6', entityCode: '130200' }),
+      { size: 64, sets: [mockControlMeasures] },
+    );
+    expect(trp.fallback).toBe(false);
+    expect(trp.anchor.x).toBeCloseTo(trp.width / 2, 2);
+    expect(trp.anchor.y).toBeCloseTo(trp.height / 2, 2);
+
+    // 3. Explicit Point2D custom anchor at (72, 160)
+    const flag = renderSymbol(
+      buildSidc({ symbolSet: '25', standardIdentity: '3', entityCode: '130300' }),
+      { size: 64, sets: [mockControlMeasures] },
+    );
+    assertGeometryInsideViewBox(flag.ast, flag.viewBox);
+    expect(flag.anchor.x).toBeCloseTo((72 - flag.viewBox.minX) * scale64, 2);
+    expect(flag.anchor.y).toBeCloseTo((160 - flag.viewBox.minY) * scale64, 2);
+
+    // 4. Empty bottom-tip falls back to frame.contour.bottom.y (155)
+    const emptyTip = renderSymbol(buildSidc({ symbolSet: '25', entityCode: '130400' }), {
+      size: 64,
+      sets: [mockControlMeasures],
+    });
+    expect(emptyTip.anchor.x).toBeCloseTo((100 - emptyTip.viewBox.minX) * scale64, 2);
+    expect(emptyTip.anchor.y).toBeCloseTo((155 - emptyTip.viewBox.minY) * scale64, 2);
+
+    // 5. HQ staff-tip precedence overrides custom entity anchor; hqAnchor: 'center' overrides back to center
+    const pinWithHq = renderSymbol(
+      buildSidc({
+        symbolSet: '25',
+        entityCode: '130100',
+        hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.HEADQUARTERS,
+      }),
+      { size: 64, sets: [mockControlMeasures] },
+    );
+    expect(findElementsByAttr(pinWithHq.ast, 'data-layer', 'hq-staff')).toHaveLength(1);
+    expect(pinWithHq.anchor.x).toBeLessThan(pinWithHq.width * 0.35);
+    expect(pinWithHq.anchor.y).toBeGreaterThan((162 - pinWithHq.viewBox.minY) * scale64);
+
+    const pinWithHqCenter = renderSymbol(
+      buildSidc({
+        symbolSet: '25',
+        entityCode: '130100',
+        hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.HEADQUARTERS,
+      }),
+      { size: 64, hqAnchor: 'center', sets: [mockControlMeasures] },
+    );
+    expect(pinWithHqCenter.anchor.x).toBeCloseTo((100 - pinWithHqCenter.viewBox.minX) * scale64, 2);
+    expect(pinWithHqCenter.anchor.y).toBeCloseTo((100 - pinWithHqCenter.viewBox.minY) * scale64, 2);
+
+    // 6. Invalid custom anchor throws RangeError
+    expect(() =>
+      renderSymbol(buildSidc({ symbolSet: '25', entityCode: '130500' }), {
+        sets: [mockControlMeasures],
+      }),
     ).toThrow(RangeError);
   });
 });

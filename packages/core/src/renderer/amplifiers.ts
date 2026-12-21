@@ -585,8 +585,16 @@ export function composeExteriorFeatures(
   const showUpperAmplifier = options.showUpperAmplifier ?? true;
   const compactHqStaff = options.compactHqStaff ?? false;
 
-  let topCursorY = frame.bbox.minY;
-  let bottomCursorY = frame.bbox.maxY;
+  let topCursorY = frame.isUnframed ? Math.min(frame.bbox.minY, bbox.minY) : frame.bbox.minY;
+  let bottomCursorY = frame.isUnframed ? Math.max(frame.bbox.maxY, bbox.maxY) : frame.bbox.maxY;
+  const contentBox: BoundingBox = frame.isUnframed
+    ? {
+        minX: Math.min(frame.frameBBox.minX, bbox.minX),
+        minY: Math.min(frame.frameBBox.minY, bbox.minY),
+        maxX: Math.max(frame.frameBBox.maxX, bbox.maxX),
+        maxY: Math.max(frame.frameBBox.maxY, bbox.maxY),
+      }
+    : frame.frameBBox;
   let upperClearance: { minX: number; maxX: number; minY: number } | undefined;
 
   if (frame.installationBar !== undefined) {
@@ -600,10 +608,10 @@ export function composeExteriorFeatures(
   // 1. Destroyed diagonal X cross-out across the frame (`status === '4'`).
   if (parsed.status === SIDC_STATUSES.PRESENT_DESTROYED && options.destroyedCrossOut) {
     const pad = 6;
-    const x1 = frame.frameBBox.minX - pad;
-    const y1 = frame.frameBBox.minY - pad;
-    const x2 = frame.frameBBox.maxX + pad;
-    const y2 = frame.frameBBox.maxY + pad;
+    const x1 = contentBox.minX - pad;
+    const y1 = contentBox.minY - pad;
+    const x2 = contentBox.maxX + pad;
+    const y2 = contentBox.maxY + pad;
     const fx1 = formatSvgNumber(x1);
     const fy1 = formatSvgNumber(y1);
     const fx2 = formatSvgNumber(x2);
@@ -816,8 +824,8 @@ export function composeExteriorFeatures(
     const badgeFontSize = resolveOpticalFontSize(24, tokens);
     const badgeFontWeight = resolveOpticalFontWeight(700, tokens);
     const badgeScale = badgeFontSize / 24;
-    const badgeX = frame.frameBBox.maxX + 18;
-    const badgeY = frame.frameBBox.minY + 20;
+    const badgeX = contentBox.maxX + 18;
+    const badgeY = contentBox.minY + 20;
     const badgeNodes: SvgElementNode[] = [];
     if (tokens.haloWidth > 0) {
       badgeNodes.push(
