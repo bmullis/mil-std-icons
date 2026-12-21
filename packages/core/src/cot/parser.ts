@@ -49,6 +49,8 @@ export const COT_BATTLE_DIMENSION_LABELS: Readonly<Record<CotBattleDimension, st
   U: 'Subsurface',
   P: 'Space',
   F: 'Special Operations Forces',
+  O: 'Stability Operations / Activities',
+  C: 'Cyberspace',
   X: 'Other',
   Z: 'Unknown',
 };

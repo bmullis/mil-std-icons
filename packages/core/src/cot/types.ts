@@ -40,7 +40,7 @@ export const COT_AFFILIATIONS = [
 export type CotAffiliation = (typeof COT_AFFILIATIONS)[number];
 
 /** Recognized CoT Atom battle dimension characters (3rd segment of `a-<affiliation>-<dimension>`). */
-export const COT_BATTLE_DIMENSIONS = ['A', 'G', 'S', 'U', 'P', 'F', 'X', 'Z'] as const;
+export const COT_BATTLE_DIMENSIONS = ['A', 'G', 'S', 'U', 'P', 'F', 'O', 'C', 'X', 'Z'] as const;
 
 /** CoT Atom battle dimension character. */
 export type CotBattleDimension = (typeof COT_BATTLE_DIMENSIONS)[number];

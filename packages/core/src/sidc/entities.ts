@@ -278,7 +278,7 @@ export const CORE_ENTITY_NAMES: Readonly<Record<CoreSymbolSet, Readonly<Record<s
 
 /**
  * Curated MIL-STD-2525D/E & APP-6D/E entity-name lookup for extended v0.2 Symbol Sets
- * (`05` Space, `40` Activities, `60` Cyberspace).
+ * (`05` Space, `25` Control Measures, `40` Activities, `60` Cyberspace).
  * Used by `describeSidc` alongside `CORE_ENTITY_NAMES` for deterministic English ARIA labels.
  */
 export const EXTENDED_ENTITY_NAMES: Readonly<
@@ -303,6 +303,45 @@ export const EXTENDED_ENTITY_NAMES: Readonly<
     '120000': 'Civilian Space Vehicle',
     '120200': 'Civilian Satellite',
     '130000': 'Space Debris',
+  },
+
+  // 25 — Control Measures (Point Tactical Graphics)
+  '25': {
+    '130300': 'Checkpoint',
+    '130400': 'Contact Point',
+    '130500': 'Coordination Point',
+    '130600': 'Decision Point',
+    '131000': 'Linkup Point',
+    '131100': 'Passage Point',
+    '131300': 'Rally Point',
+    '131400': 'Release Point',
+    '131500': 'Start Point',
+    '131700': 'Waypoint',
+    '160100': 'Observation Post/Outpost',
+    '160200': 'Combat Outpost',
+    '160203': 'Sensor Outpost',
+    '160300': 'Point of Departure',
+    '180100': 'Air Control Point',
+    '180400': 'Downed Aircrew Pickup Point',
+    '200100': 'Drop Zone',
+    '200300': 'Landing Zone',
+    '200400': 'Pickup Zone',
+    '240600': 'Point/Single Target',
+    '240601': 'Nuclear Target',
+    '240602': 'Target Reference Point',
+    '240603': 'Fire Support/Aim Point',
+    '270100': 'Obstacle Point',
+    '270500': 'Minefield Point',
+    '270600': 'Booby Trap/IED Point',
+    '270900': 'Bridge/Crossing Point',
+    '271700': 'CBRN Contaminated Point',
+    '280100': 'Ambush',
+    '320100': 'Ambulance Exchange Point',
+    '320300': 'Casualty Collection Point',
+    '320500': 'Detainee Collection Point',
+    '321400': 'Supply Point',
+    '321500': 'Ammunition Supply Point',
+    '321600': 'Forward Arming and Refueling Point',
   },
 
   // 40 — Activities

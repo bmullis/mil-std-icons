@@ -27,8 +27,10 @@ import {
   SIDC_CONTEXTS,
   SIDC_STANDARD_IDENTITIES,
   SIDC_STATUSES,
+  SIDC_SYMBOL_SETS,
   THEME_NAMES,
 } from '../src/index.js';
+import { computeMapLibreIconOffset } from '../src/maplibre.js';
 import { landUnitSymbolSet } from '../src/sets/land-unit.js';
 
 /**
@@ -691,5 +693,219 @@ describe('CoT non-atom Tactical Markers & renderCotSymbol seam', () => {
 
   it('keeps COT_MODULE export intact', () => {
     expect(COT_MODULE).toBe('@mil-std-icons/core/cot');
+  });
+});
+
+describe('Extended v0.2 CoT Bridge — Space (05), Control Measures (25), Activities (40), Cyberspace (60) (Ticket 014)', () => {
+  it('maps and round-trips Space (a-*-P-*), Control Measures (a-*-G-G-*), Activities (a-*-O-*), and Cyberspace (a-*-C-* & a-*-G-U-C-Y-*)', () => {
+    const vectors: readonly [string, string, string, string?][] = [
+      // 05 Space
+      ['a-f-P-M', SIDC_SYMBOL_SETS.SPACE, '110000'],
+      ['a-f-P-V', SIDC_SYMBOL_SETS.SPACE, '110100'],
+      ['a-f-P-S', SIDC_SYMBOL_SETS.SPACE, '110200'],
+      ['a-f-P-M-S', SIDC_SYMBOL_SETS.SPACE, '110200', 'a-f-P-S'],
+      ['a-f-P-T', SIDC_SYMBOL_SETS.SPACE, '110300'],
+      ['a-f-P-L', SIDC_SYMBOL_SETS.SPACE, '110400'],
+      ['a-f-P-M-C', SIDC_SYMBOL_SETS.SPACE, '110500'],
+      ['a-f-P-M-R', SIDC_SYMBOL_SETS.SPACE, '110600'],
+      ['a-f-P-M-N', SIDC_SYMBOL_SETS.SPACE, '110700'],
+      ['a-f-P-M-W', SIDC_SYMBOL_SETS.SPACE, '110800'],
+      ['a-f-P-M-E', SIDC_SYMBOL_SETS.SPACE, '110900'],
+      ['a-h-P-M-A', SIDC_SYMBOL_SETS.SPACE, '111000'],
+      ['a-h-P-R', SIDC_SYMBOL_SETS.SPACE, '111100'],
+      ['a-f-P-O', SIDC_SYMBOL_SETS.SPACE, '111200'],
+      ['a-f-P-P', SIDC_SYMBOL_SETS.SPACE, '111300'],
+      ['a-n-P-C', SIDC_SYMBOL_SETS.SPACE, '120000'],
+      ['a-n-P-C-S', SIDC_SYMBOL_SETS.SPACE, '120200'],
+      ['a-u-P-D', SIDC_SYMBOL_SETS.SPACE, '130000'],
+
+      // 25 Point Control Measures
+      ['a-f-G-G-G-P-P-K', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '130300'],
+      ['a-f-G-G-G-P-P-C', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '130400'],
+      ['a-f-G-G-G-P-P-O', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '130500'],
+      ['a-f-G-G-G-P-P-D', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '130600'],
+      ['a-f-G-G-G-P-P-L', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131000'],
+      ['a-f-G-G-G-P-P-P', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131100'],
+      ['a-f-G-G-G-P-P-R', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131300'],
+      ['a-f-G-G-G-P-P-E', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131400'],
+      ['a-f-G-G-G-P-P-S', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131500'],
+      ['a-f-G-G-G-P-P-W', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '131700'],
+      ['a-f-G-G-G-P-D', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '160300'],
+      ['a-f-G-G-G-P-O', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '160100'],
+      ['a-f-G-G-G-P-O-C', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '160200'],
+      ['a-f-G-G-G-P-O-S', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '160203'],
+      ['a-f-G-G-G-P-W-A', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '180100'],
+      ['a-f-G-G-G-P-W-D', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '180400'],
+      ['a-f-G-G-G-P-D-Z', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '200100'],
+      ['a-f-G-G-G-P-L-Z', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '200300'],
+      ['a-f-G-G-G-P-P-Z', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '200400'],
+      ['a-h-G-G-F-P-T-S', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240600'],
+      ['a-h-G-F-P-T-S', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240600', 'a-h-G-G-F-P-T-S'],
+      ['a-h-G-G-F-P-T-N', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240601'],
+      ['a-f-G-G-F-P-T-R', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240602'],
+      ['a-f-G-G-G-P-F', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240602', 'a-f-G-G-F-P-T-R'],
+      ['a-f-G-G-F-P-T-A', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '240603'],
+      ['a-h-G-G-M-O-B', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '270100'],
+      ['a-h-G-G-M-O-M', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '270500'],
+      ['a-h-G-G-M-O-G-B', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '270600'],
+      ['a-f-G-G-M-B-C', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '270900'],
+      ['a-h-G-G-M-N-E', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '271700'],
+      ['a-h-G-G-T-A', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '280100'],
+      ['a-f-G-G-S-P-X', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '320100'],
+      ['a-f-G-G-S-P-Y', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '320300'],
+      ['a-f-G-S-P-Y', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '320300', 'a-f-G-G-S-P-Y'],
+      ['a-f-G-G-S-P-D', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '320500'],
+      ['a-f-G-G-S-P-S', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '321400'],
+      ['a-f-G-G-S-P-S-E', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '321500'],
+      ['a-f-G-G-S-P-F', SIDC_SYMBOL_SETS.CONTROL_MEASURE, '321600'],
+
+      // 40 Activities
+      ['a-h-O-V', SIDC_SYMBOL_SETS.ACTIVITY, '110000'],
+      ['a-n-O-O-R', SIDC_SYMBOL_SETS.ACTIVITY, '110101'],
+      ['a-h-O-V-A', SIDC_SYMBOL_SETS.ACTIVITY, '110102'],
+      ['a-h-O-V-M', SIDC_SYMBOL_SETS.ACTIVITY, '110103'],
+      ['a-h-O-V-B', SIDC_SYMBOL_SETS.ACTIVITY, '110200'],
+      ['a-h-O-V-B-I', SIDC_SYMBOL_SETS.ACTIVITY, '110200', 'a-h-O-V-B'],
+      ['a-h-O-V-S', SIDC_SYMBOL_SETS.ACTIVITY, '110500'],
+      ['a-h-O-V-P', SIDC_SYMBOL_SETS.ACTIVITY, '110600'],
+      ['a-h-O-O-K', SIDC_SYMBOL_SETS.ACTIVITY, '110800'],
+      ['a-h-O-O-H', SIDC_SYMBOL_SETS.ACTIVITY, '110900'],
+      ['a-h-O-O-L', SIDC_SYMBOL_SETS.ACTIVITY, '111000'],
+      ['a-h-O-O-P', SIDC_SYMBOL_SETS.ACTIVITY, '111100'],
+      ['a-h-O-O-S', SIDC_SYMBOL_SETS.ACTIVITY, '111200'],
+      ['a-h-O-O-N', SIDC_SYMBOL_SETS.ACTIVITY, '111300'],
+      ['a-h-O-O-B', SIDC_SYMBOL_SETS.ACTIVITY, '111400'],
+      ['a-h-O-O', SIDC_SYMBOL_SETS.ACTIVITY, '120000'],
+      ['a-h-O-O-D-R', SIDC_SYMBOL_SETS.ACTIVITY, '120100'],
+      ['a-n-O-O-D', SIDC_SYMBOL_SETS.ACTIVITY, '120200'],
+      ['a-f-O-O-F', SIDC_SYMBOL_SETS.ACTIVITY, '120300'],
+
+      // 60 Cyberspace
+      ['a-f-C-O', SIDC_SYMBOL_SETS.CYBERSPACE, '110000'],
+      ['a-f-G-U-C-Y', SIDC_SYMBOL_SETS.CYBERSPACE, '110000', 'a-f-C-O'],
+      ['a-f-C-O-D', SIDC_SYMBOL_SETS.CYBERSPACE, '110100'],
+      ['a-f-G-U-C-Y-D', SIDC_SYMBOL_SETS.CYBERSPACE, '110100', 'a-f-C-O-D'],
+      ['a-h-C-O-O', SIDC_SYMBOL_SETS.CYBERSPACE, '110200'],
+      ['a-f-C-O-C', SIDC_SYMBOL_SETS.CYBERSPACE, '110300'],
+      ['a-h-C-T-A', SIDC_SYMBOL_SETS.CYBERSPACE, '120100'],
+      ['a-h-C-T', SIDC_SYMBOL_SETS.CYBERSPACE, '120100', 'a-h-C-T-A'],
+      ['a-h-C-T-M', SIDC_SYMBOL_SETS.CYBERSPACE, '120200'],
+      ['a-h-C-T-B', SIDC_SYMBOL_SETS.CYBERSPACE, '120300'],
+      ['a-h-C-T-P', SIDC_SYMBOL_SETS.CYBERSPACE, '120400'],
+      ['a-h-C-T-D', SIDC_SYMBOL_SETS.CYBERSPACE, '120500'],
+      ['a-h-C-T-X', SIDC_SYMBOL_SETS.CYBERSPACE, '120600'],
+      ['a-h-C-I-S', SIDC_SYMBOL_SETS.CYBERSPACE, '130100'],
+      ['a-f-C-I-F', SIDC_SYMBOL_SETS.CYBERSPACE, '130200'],
+      ['a-f-C-I-I', SIDC_SYMBOL_SETS.CYBERSPACE, '130300'],
+      ['a-f-C-I-W', SIDC_SYMBOL_SETS.CYBERSPACE, '130400'],
+    ];
+
+    for (const [cot, symbolSet, entityCode, expectedCanonical] of vectors) {
+      const forward = cotToSidc(cot);
+      expect(forward.ok, `Expected ${cot} to convert`).toBe(true);
+      if (!forward.ok) continue;
+
+      expect(forward.exact, `Expected exact match for ${cot}`).toBe(true);
+      expect(forward.parsed.symbolSet).toBe(symbolSet);
+      expect(forward.parsed.entityCode).toBe(entityCode);
+
+      const reverse = sidcToCot(forward.sidc);
+      expect(reverse.ok, `Expected reverse conversion for ${cot}`).toBe(true);
+      if (!reverse.ok) continue;
+
+      expect(reverse.exact).toBe(true);
+      expect(reverse.cotType).toBe(expectedCanonical ?? cot);
+    }
+  });
+
+  it('walks up extended CoT hierarchies and falls back to symbol-set roots cleanly in sidcToCot', () => {
+    // Unknown deep Control Measure degrades to Control Measure root G-G (25), not Land Unit (10)
+    const unknownCm = cotToSidc('a-f-G-G-G-P-Z-9');
+    expect(unknownCm.ok).toBe(true);
+    if (unknownCm.ok) {
+      expect(unknownCm.exact).toBe(false);
+      expect(unknownCm.matchedPrefix).toBe('a-f-G-G');
+      expect(unknownCm.parsed.symbolSet).toBe(SIDC_SYMBOL_SETS.CONTROL_MEASURE);
+      expect(unknownCm.parsed.entityCode).toBe('000000');
+    }
+
+    // Unknown deep Cyber threat degrades to Threat Actor C-T
+    const unknownCyberThreat = cotToSidc('a-h-C-T-Z-9');
+    expect(unknownCyberThreat.ok).toBe(true);
+    if (unknownCyberThreat.ok) {
+      expect(unknownCyberThreat.exact).toBe(false);
+      expect(unknownCyberThreat.matchedPrefix).toBe('a-h-C-T');
+      expect(unknownCyberThreat.parsed.symbolSet).toBe(SIDC_SYMBOL_SETS.CYBERSPACE);
+      expect(unknownCyberThreat.parsed.entityCode).toBe('120100');
+    }
+
+    // Unmapped entity codes in sets 05, 25, 40, 60 degrade to P, G-G, O, C in sidcToCot
+    const unmappedCases: readonly [string, string][] = [
+      [SIDC_SYMBOL_SETS.SPACE, 'a-f-P'],
+      [SIDC_SYMBOL_SETS.CONTROL_MEASURE, 'a-f-G-G'],
+      [SIDC_SYMBOL_SETS.ACTIVITY, 'a-f-O'],
+      [SIDC_SYMBOL_SETS.CYBERSPACE, 'a-f-C'],
+    ];
+    for (const [symbolSet, expectedCot] of unmappedCases) {
+      const sidc = buildSidc({
+        symbolSet: symbolSet as (typeof SIDC_SYMBOL_SETS)[keyof typeof SIDC_SYMBOL_SETS],
+        entityCode: '999999',
+      });
+      const res = sidcToCot(sidc);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.cotType).toBe(expectedCot);
+        expect(res.exact).toBe(false);
+      }
+    }
+  });
+
+  it('renders Space, Control Measures, Activities, and Cyberspace CoT atoms out of the box via renderCotSymbol without regressing b-m-p-* markers', () => {
+    const extendedAtoms = [
+      { cot: 'a-f-P-S', expectedLayer: 'space-cap' },
+      { cot: 'a-f-G-G-G-P-P-K', unframed: true, anchorKind: 'bottom-tip' as const },
+      { cot: 'a-f-G-G-F-P-T-R', unframed: true, anchorKind: 'center' as const },
+      { cot: 'a-h-O-V-B', expectedLayer: 'activity-corner' },
+      { cot: 'a-f-C-O-D', expectedLayer: 'frame-group' },
+    ];
+
+    for (const item of extendedAtoms) {
+      for (const theme of THEME_NAMES) {
+        const res = renderCotSymbol(item.cot, { theme, size: 64 });
+        assertWellFormedSafeSvgXml(res.svg);
+        expect(res.fallback, `${item.cot} (${theme})`).toBe(false);
+        expect(res.sidc).toHaveLength(20);
+        expect(res.parsedCot?.kind).toBe('atom');
+
+        if (item.expectedLayer !== undefined) {
+          expect(res.svg, `${item.cot} (${theme})`).toContain(`data-layer="${item.expectedLayer}"`);
+        }
+        if (item.unframed) {
+          expect(res.svg, `${item.cot} (${theme})`).not.toContain('data-layer="frame-group"');
+          const [dx, dy] = computeMapLibreIconOffset(res.width, res.height, res.anchor);
+          expect(Math.abs(dx)).toBeLessThanOrEqual(0.05);
+          if (item.anchorKind === 'bottom-tip') {
+            expect(dy).toBeCloseTo(-22, 1);
+          } else {
+            expect([dx, dy]).toEqual([0, 0]);
+          }
+        }
+      }
+    }
+
+    // Bare roots still gracefully degrade with fallback: true
+    expect(renderCotSymbol('a-f-P').fallback).toBe(true);
+    expect(renderCotSymbol('a-f-G-G').fallback).toBe(true);
+    expect(renderCotSymbol('a-h-O').fallback).toBe(true);
+    expect(renderCotSymbol('a-f-C').fallback).toBe(true);
+
+    // Existing non-atom b-m-p-* tactical markers stay completely unaffected
+    const nonAtomCheckpoint = renderCotSymbol('b-m-p-c');
+    expect(nonAtomCheckpoint.fallback).toBe(false);
+    expect(nonAtomCheckpoint.markerCode).toBe('b-m-p-c');
+    expect(nonAtomCheckpoint.sidc).toBeUndefined();
+    const nonAtomWaypoint = renderCotSymbol('b-m-p-w');
+    expect(nonAtomWaypoint.fallback).toBe(false);
+    expect(nonAtomWaypoint.markerCode).toBe('b-m-p-w');
   });
 });

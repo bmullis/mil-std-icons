@@ -1,27 +1,27 @@
 import { createSymbolRegistry, type IconRegistry } from '../registry/index.js';
 import { type RenderSymbolOptions, renderSymbol } from '../renderer/render.js';
-import { coreSymbolSets } from '../sets/core.js';
+import { allSymbolSets } from '../sets/all.js';
 import { cotToSidc } from './bridge.js';
 import { renderTacticalMarker } from './markers.js';
 import { parseCotType } from './parser.js';
 import type { RenderCotSymbolOptions, RenderCotSymbolResult } from './types.js';
 
-let defaultCoreRegistry: IconRegistry | undefined;
+let defaultAllRegistry: IconRegistry | undefined;
 
-function getDefaultCoreRegistry(): IconRegistry {
-  if (defaultCoreRegistry === undefined) {
-    defaultCoreRegistry = createSymbolRegistry(coreSymbolSets);
+function getDefaultAllRegistry(): IconRegistry {
+  if (defaultAllRegistry === undefined) {
+    defaultAllRegistry = createSymbolRegistry(allSymbolSets);
   }
-  return defaultCoreRegistry;
+  return defaultAllRegistry;
 }
 
 /**
  * First-class Rusty TAK integration seam for rendering any Cursor on Target (**CoT Type**) string —
  * both military Atom entities (`a-*`) and non-atom **Tactical Markers** (`b-*`, `t-*`, `r-*`, etc.).
  *
- * Defaults to the 7 v0.1 Core Tactical Pack symbol sets when neither `options.sets` nor
+ * Defaults to all 11 MIL-STD-2525D/E symbol sets (`allSymbolSets`) when neither `options.sets` nor
  * `options.registry` is explicitly provided, while allowing callers to pass a custom subset
- * (`sets: [landUnitSymbolSet]`) for strict bundle-size optimization.
+ * (`sets: [landUnitSymbolSet]` or `sets: coreSymbolSets`) for strict bundle-size optimization.
  *
  * Never throws on empty, unknown, or malformed CoT strings (including XSS payloads): always
  * returns a valid, XSS-safe, non-empty SVG symbol with `fallback: true`.
@@ -51,7 +51,7 @@ export function renderCotSymbol(
     baseRenderOptions.registry === undefined && baseRenderOptions.sets === undefined
       ? {
           ...baseRenderOptions,
-          registry: getDefaultCoreRegistry(),
+          registry: getDefaultAllRegistry(),
         }
       : baseRenderOptions;
 

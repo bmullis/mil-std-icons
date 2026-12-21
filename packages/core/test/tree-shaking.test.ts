@@ -124,6 +124,11 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       'Deep Space Probe',
       'Orbital Transfer Vehicle',
       'Anti-Satellite Weapon',
+      // 25 Control Measures
+      'Target Reference Point',
+      'Forward Arming and Refueling Point',
+      'Downed Aircrew Pickup Point',
+      'Ambulance Exchange Point',
       // 40 Activities
       'Bombing/IED Explosion',
       'Civil Disturbance/Riot',
@@ -155,9 +160,11 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(fullCoreBundle).toContain('Aircraft Carrier');
     expect(fullCoreBundle).toContain('Snorkeling Submarine');
     expect(fullCoreBundle).toContain('Fixed Wing Aircraft');
-    // coreSymbolSets must remain pinned to the 7 v0.1 sets (excluding Space, Activities, Cyberspace)
+    // coreSymbolSets must remain pinned to the 7 v0.1 sets (excluding Space, Control Measures, Activities, Cyberspace)
     expect(fullCoreBundle).not.toContain('Crewed Space Vehicle');
     expect(fullCoreBundle).not.toContain('Deep Space Probe');
+    expect(fullCoreBundle).not.toContain('Target Reference Point');
+    expect(fullCoreBundle).not.toContain('Forward Arming and Refueling Point');
     expect(fullCoreBundle).not.toContain('Bombing/IED Explosion');
     expect(fullCoreBundle).not.toContain('Civil Disturbance/Riot');
     expect(fullCoreBundle).not.toContain('Defensive Cyber Operations');
@@ -165,7 +172,7 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(landOnlyBundle.length).toBeLessThan(fullCoreBundle.length);
   });
 
-  it('isolates each extended v0.2 symbol set (space, activities, cyberspace) from all other 9 symbol sets', async () => {
+  it('isolates each extended v0.2 symbol set (space, control-measures, activities, cyberspace) from all other 10 symbol sets', async () => {
     const setMarkers = {
       air: ['Fixed Wing Aircraft', 'Lighter Than Air Craft', 'MEDEVAC Aircraft'],
       'air-missile': ['Anti-Ballistic Missile', 'Cruise Missile', 'Anti-Ship Missile'],
@@ -191,6 +198,11 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
         'Bottomed Submarine',
       ],
       space: ['Crewed Space Vehicle', 'Orbital Transfer Vehicle', 'Deep Space Probe'],
+      'control-measures': [
+        'Target Reference Point',
+        'Forward Arming and Refueling Point',
+        'Downed Aircrew Pickup Point',
+      ],
       activities: ['Bombing/IED Explosion', 'Civil Disturbance/Riot', 'Narcotics/Drug Operation'],
       cyberspace: [
         'Defensive Cyber Operations',
@@ -206,6 +218,13 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
         srcPath: './src/sets/space.ts',
         subpath: '@mil-std-icons/core/sets/space',
         sidc: '10030500001102000000',
+      },
+      {
+        id: 'control-measures' as const,
+        exportName: 'controlMeasuresSymbolSet',
+        srcPath: './src/sets/control-measures.ts',
+        subpath: '@mil-std-icons/core/sets/control-measures',
+        sidc: '10032500002406020000',
       },
       {
         id: 'activities' as const,
@@ -330,15 +349,32 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(builtLandOnly).not.toContain('Aircraft Carrier');
     expect(builtLandOnly).not.toContain('Snorkeling Submarine');
     expect(builtLandOnly).not.toContain('Crewed Space Vehicle');
+    expect(builtLandOnly).not.toContain('Target Reference Point');
     expect(builtLandOnly).not.toContain('Bombing/IED Explosion');
     expect(builtLandOnly).not.toContain('Defensive Cyber Operations');
     expect(builtFullCore).not.toContain('Crewed Space Vehicle');
+    expect(builtFullCore).not.toContain('Target Reference Point');
     expect(builtFullCore).not.toContain('Bombing/IED Explosion');
     expect(builtFullCore).not.toContain('Defensive Cyber Operations');
     expect(builtLandOnly.length).toBeLessThan(builtFullCore.length);
+
+    const builtAllSets = await bundleVirtualEntry(`
+      import { renderSymbol } from '@mil-std-icons/core';
+      import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+
+      export function renderAny(sidc: string) {
+        return renderSymbol(sidc, { sets: allSymbolSets });
+      }
+    `);
+
+    expect(builtAllSets).toContain('Crewed Space Vehicle');
+    expect(builtAllSets).toContain('Target Reference Point');
+    expect(builtAllSets).toContain('Bombing/IED Explosion');
+    expect(builtAllSets).toContain('Defensive Cyber Operations');
+    expect(builtFullCore.length).toBeLessThan(builtAllSets.length);
   });
 
-  it('tree-shakes coreSymbolSets out when importing only cotToSidc and sidcToCot from core/cot', async () => {
+  it('tree-shakes all 11 symbol-set SVG bundles out when importing only cotToSidc and sidcToCot from core/cot', async () => {
     const cotBridgeOnly = await bundleVirtualEntry(`
       import { cotToSidc, sidcToCot } from './src/cot.ts';
 
@@ -349,13 +385,47 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     `);
 
     expect(cotBridgeOnly).toContain('G-U-C-I');
-    expect(cotBridgeOnly).not.toContain('Aircraft Carrier');
-    expect(cotBridgeOnly).not.toContain('Snorkeling Submarine');
-    expect(cotBridgeOnly).not.toContain('Petroleum Facility');
-    expect(cotBridgeOnly).not.toContain('911 / Emergency Alert');
-    expect(cotBridgeOnly).not.toContain('DROPPED_COUNTRY_CODE');
-    expect(cotBridgeOnly).not.toContain('DROPPED_ORDER_OF_BATTLE');
-    expect(cotBridgeOnly).not.toContain('SIDC15');
+    expect(cotBridgeOnly).toContain('G-G-F-P-T-R');
+    const forbiddenSymbolSetMarkers = [
+      'Fixed Wing Aircraft',
+      'Anti-Ballistic Missile',
+      'Mechanized Infantry',
+      'Cross-Country Truck',
+      'Petroleum Facility',
+      'Aircraft Carrier',
+      'Snorkeling Submarine',
+      'Crewed Space Vehicle',
+      'Target Reference Point',
+      'Forward Arming and Refueling Point',
+      'Bombing/IED Explosion',
+      'Defensive Cyber Operations',
+      '911 / Emergency Alert',
+      'http://www.w3.org/2000/svg',
+      'DROPPED_COUNTRY_CODE',
+      'DROPPED_ORDER_OF_BATTLE',
+      'SIDC15',
+    ];
+    for (const marker of forbiddenSymbolSetMarkers) {
+      expect(
+        cotBridgeOnly,
+        `Expected cotToSidc/sidcToCot bundle to exclude "${marker}"`,
+      ).not.toContain(marker);
+    }
+
+    if (existsSync(resolve(packageDir, 'dist/cot.js'))) {
+      const builtCotBridgeOnly = await bundleVirtualEntry(`
+        import { cotToSidc, sidcToCot } from '@mil-std-icons/core/cot';
+
+        export function roundTrip(cot: string) {
+          const res = cotToSidc(cot);
+          return res.ok ? sidcToCot(res.sidc) : null;
+        }
+      `);
+      expect(builtCotBridgeOnly).toContain('G-U-C-I');
+      for (const marker of forbiddenSymbolSetMarkers) {
+        expect(builtCotBridgeOnly).not.toContain(marker);
+      }
+    }
   });
 
   it('excludes legacy 2525C lookup tables from root @mil-std-icons/core and @mil-std-icons/core/cot bundles', async () => {
@@ -422,6 +492,7 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       'Cross-Country Truck',
       'Cruise Missile',
       'Crewed Space Vehicle',
+      'Target Reference Point',
       'Bombing/IED Explosion',
       'Defensive Cyber Operations',
       'http://www.w3.org/2000/svg',
