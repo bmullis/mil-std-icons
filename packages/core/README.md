@@ -1,13 +1,14 @@
 # `@mil-std-icons/core`
 
-Zero-dependency, pure-ESM TypeScript and SVG tactical symbology library for **MIL-STD-2525D/E**, **APP-6D/E**, and **Cursor on Target (CoT)**.
+Zero-dependency, pure-ESM TypeScript and SVG tactical symbology library for **MIL-STD-2525D/E**, **APP-6D/E**, legacy **MIL-STD-2525C** normalization, and **Cursor on Target (CoT)**.
 
 - **Zero runtime dependencies** & `"sideEffects": false` for aggressive bundler tree-shaking
 - **20-digit SIDC engine:** `parseSidc`, `validateSidc`, `buildSidc`, and accessible `describeSidc`
-- **Frame-aware SVG AST renderer:** Edge-to-edge full-frame attachment + MIL-STD Construction Octagon across **140 curated entities** and **103 Sector 1/2 modifiers** in **7 tree-shakeable symbol sets**
+- **Opt-in legacy 15-char MIL-STD-2525C converter (`@mil-std-icons/core/legacy`):** `isSidc15`, `sidc15To20`, and `normalizeSidc` with structured lossy-field diagnostics
+- **Frame-aware SVG AST renderer:** Edge-to-edge full-frame attachment, MIL-STD Construction Octagon, Space capped arches, Activities top-corner ticks, and unframed Point Control Measures with custom geospatial anchors across **224 curated entities** and **138 Sector 1/2 modifiers** in **11 tree-shakeable symbol sets**
 - **Automatic Optical Sizing + opt-in Detail LOD:** Crisp `20px–36px` map markers by default (`opticalSizing: true`) plus opt-in `detail: 'full' | 'auto' | 'compact'`
 - **4 dual-mode themes:** `standard`, `low-light`, `high-contrast`, and `monochrome` in `resolved` (inline colors) or `css-vars` (`--msi-*`) modes
-- **Cursor on Target (CoT) bridge + 12 Tactical Markers:** `@mil-std-icons/core/cot`
+- **Cursor on Target (CoT) bridge + 12 Tactical Markers:** `@mil-std-icons/core/cot` (covers all 11 symbol sets)
 - **MapLibre GL DPR rasterization helper:** `@mil-std-icons/core/maplibre`
 
 ## Installation
@@ -25,16 +26,22 @@ pnpm add @mil-std-icons/core
 | Subpath                                       | Contents                                                                                                                                                              |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@mil-std-icons/core`                         | SIDC engine (`parseSidc`, `validateSidc`, `buildSidc`, `describeSidc`), SVG renderer (`renderSymbol`, `createRenderer`), themes, optical sizing, and registry helpers |
-| `@mil-std-icons/core/cot`                     | `parseCotType`, `cotToSidc`, `sidcToCot`, `renderCotSymbol`, and 12 non-atom tactical markers                                                                         |
+| `@mil-std-icons/core/legacy`                  | Opt-in 15-character MIL-STD-2525C converter (`isSidc15`, `sidc15To20`, `normalizeSidc`) with structured lossy-field diagnostics                                       |
+| `@mil-std-icons/core/cot`                     | `parseCotType`, `cotToSidc`, `sidcToCot`, `renderCotSymbol` across all 11 symbol sets, plus 12 non-atom tactical markers                                              |
 | `@mil-std-icons/core/maplibre`                | `addMilStdImage`, `renderSymbolToImage`, `renderSymbolToImageData`, `computeMapLibreIconOffset`, `svgToDataUri`                                                       |
-| `@mil-std-icons/core/sets/core`               | All 7 Core Tactical Pack symbol sets (`coreSymbolSets`)                                                                                                               |
+| `@mil-std-icons/core/sets/core`               | Backwards-compatible v0.1 barrel exporting the 7 Core Tactical Pack symbol sets (`coreSymbolSets` — 140 entities, 103 modifiers)                                      |
+| `@mil-std-icons/core/sets/all`                | Convenience barrel exporting all 11 v0.2 symbol sets (`allSymbolSets` — 224 curated entities, 138 Sector 1/2 modifiers)                                               |
 | `@mil-std-icons/core/sets/air`                | Symbol Set `01` Air (`airSymbolSet` — 21 entities, 19 modifiers)                                                                                                      |
 | `@mil-std-icons/core/sets/air-missile`        | Symbol Set `02` Air Missile (`airMissileSymbolSet` — 10 entities, 18 modifiers)                                                                                       |
+| `@mil-std-icons/core/sets/space`              | Symbol Set `05` Space (`spaceSymbolSet` — 17 entities, 13 modifiers)                                                                                                  |
 | `@mil-std-icons/core/sets/land-unit`          | Symbol Set `10` Land Unit (`landUnitSymbolSet` — 40 entities, 22 modifiers)                                                                                           |
 | `@mil-std-icons/core/sets/land-equipment`     | Symbol Set `15` Land Equipment (`landEquipmentSymbolSet` — 19 entities, 10 modifiers)                                                                                 |
 | `@mil-std-icons/core/sets/land-installations` | Symbol Set `20` Land Installations (`landInstallationsSymbolSet` — 18 entities, 10 modifiers)                                                                         |
+| `@mil-std-icons/core/sets/control-measures`   | Symbol Set `25` Control Measures (`controlMeasuresSymbolSet` — 35 unframed point tactical graphics with `'bottom-tip'` / `'center'` anchors)                          |
 | `@mil-std-icons/core/sets/sea-surface`        | Symbol Set `30` Sea Surface (`seaSurfaceSymbolSet` — 20 entities, 11 modifiers)                                                                                       |
 | `@mil-std-icons/core/sets/sea-subsurface`     | Symbol Set `35` Sea Subsurface (`seaSubsurfaceSymbolSet` — 12 entities, 13 modifiers)                                                                                 |
+| `@mil-std-icons/core/sets/activities`         | Symbol Set `40` Activities (`activitiesSymbolSet` — 18 entities, 12 modifiers)                                                                                        |
+| `@mil-std-icons/core/sets/cyberspace`         | Symbol Set `60` Cyberspace (`cyberspaceSymbolSet` — 14 entities, 10 modifiers)                                                                                        |
 
 ## Usage
 
@@ -63,6 +70,51 @@ if (validation.valid) {
 }
 ```
 
+### Legacy 15-Character MIL-STD-2525C Normalization
+
+```ts
+import { renderSymbol } from '@mil-std-icons/core';
+import { isSidc15, normalizeSidc } from '@mil-std-icons/core/legacy';
+import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+
+const raw = 'SFGPUCI---E-USG';
+if (isSidc15(raw)) {
+  const normalized = normalizeSidc(raw);
+  if (normalized.ok) {
+    // normalized.sidc === '10031004001211000000'
+    // normalized.diagnostics reports dropped Country Code ("US") and Order of Battle ("G")
+    const rendered = renderSymbol(normalized.sidc, {
+      size: 48,
+      theme: 'low-light',
+      sets: allSymbolSets,
+    });
+  }
+}
+```
+
+### Point Control Measures (`25`) & Custom Anchors
+
+```ts
+import { buildSidc, renderSymbol } from '@mil-std-icons/core';
+import { computeMapLibreIconOffset } from '@mil-std-icons/core/maplibre';
+import { controlMeasuresSymbolSet } from '@mil-std-icons/core/sets/control-measures';
+
+const checkpointSidc = buildSidc({
+  standardIdentity: '3', // Friend
+  symbolSet: '25', // Control Measures
+  entityCode: '130300', // Checkpoint (bottom-tip anchor)
+});
+
+const result = renderSymbol(checkpointSidc, {
+  size: 48,
+  theme: 'low-light',
+  sets: [controlMeasuresSymbolSet],
+});
+
+// Exact logical-pixel offset aligning the bottom tip onto the map coordinate
+const iconOffset = computeMapLibreIconOffset(result.width, result.height, result.anchor);
+```
+
 ### Optical Sizing & Detail LOD
 
 Below `64px`, `opticalSizing: true` (default) boosts frame, icon, halo, and typography weights smoothly so `20px–36px` map symbols stay crisp without distorting `64px+` geometry. Pass `detail: 'auto'` or `'compact'` to simplify secondary exterior amplifiers and Sector 1/2 modifiers on dense maps while preserving full ARIA labels:
@@ -83,35 +135,31 @@ const compactMarker = renderSymbol('10031000161211000100', {
 
 ```ts
 import { cotToSidc, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
-import { coreSymbolSets } from '@mil-std-icons/core/sets/core';
+import { allSymbolSets } from '@mil-std-icons/core/sets/all';
 
 const sidcResult = cotToSidc('a-f-G-U-C-I');
+const landingZone = cotToSidc('a-f-G-G-G-P-L-Z');
 const alertSvg = renderCotSymbol('b-a-o-tbl', {
   size: 48,
   theme: 'high-contrast',
-  sets: coreSymbolSets,
+  sets: allSymbolSets,
 });
-const cotResult = sidcToCot('10031000001211000000');
+const cotResult = sidcToCot('10030500001102000000'); // 'a-f-P-S'
 ```
 
 ### MapLibre GL Helper
 
 ```ts
 import { addMilStdImage } from '@mil-std-icons/core/maplibre';
-import { coreSymbolSets } from '@mil-std-icons/core/sets/core';
+import { allSymbolSets } from '@mil-std-icons/core/sets/all';
 
-const { iconOffset } = await addMilStdImage(
-  map,
-  'friendly-infantry',
-  { cotType: 'a-f-G-U-C-I' },
-  {
-    size: 32,
-    theme: 'low-light',
-    detail: 'auto',
-    sets: coreSymbolSets,
-    overwrite: true,
-  },
-);
+const { iconOffset } = await addMilStdImage(map, 'friendly-checkpoint', '10032500001303000000', {
+  size: 40,
+  theme: 'low-light',
+  detail: 'auto',
+  sets: allSymbolSets,
+  overwrite: true,
+});
 ```
 
 ## Documentation & Source

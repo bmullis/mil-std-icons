@@ -1,6 +1,5 @@
 import {
   buildSidc,
-  type CoreSymbolSet,
   type DetailLevel,
   type SidcAmplifier,
   type SidcHqTaskForceDummy,
@@ -12,9 +11,13 @@ import {
 import { CotSymbol, TacSymbol } from '@mil-std-icons/react';
 import { memo, type ReactElement, useMemo, useState } from 'react';
 import {
-  coreRegistry,
+  ALL_SET_LIST,
+  allRegistry,
+  type CatalogFilterId,
   DISPLAY_SURFACES,
   type DisplaySurface,
+  type PlaygroundSymbolSet,
+  SET_SHORT_LABELS,
   SURFACE_BY_ID,
 } from '../catalog-data.js';
 
@@ -62,7 +65,16 @@ const LAB_AFFILIATIONS: readonly LabAffiliationOption[] = [
   { id: 'unknown', label: 'Unknown', standardIdentity: '1' },
 ];
 
-type StressCategory = 'Full-Frame' | 'Compound' | 'Octagon' | 'Amplified' | 'CoT Marker';
+type StressCategory =
+  | 'Full-Frame'
+  | 'Compound'
+  | 'Octagon'
+  | 'Capped Arch'
+  | 'Unframed'
+  | 'Activities'
+  | 'Cyberspace'
+  | 'Amplified'
+  | 'CoT Marker';
 
 interface MilStdStressCase {
   readonly kind: 'mil-std';
@@ -70,7 +82,7 @@ interface MilStdStressCase {
   readonly name: string;
   readonly category: StressCategory;
   readonly note: string;
-  readonly symbolSet: CoreSymbolSet;
+  readonly symbolSet: PlaygroundSymbolSet;
   readonly entityCode: string;
   readonly status?: SidcStatus;
   readonly hqTaskForceDummy?: SidcHqTaskForceDummy;
@@ -220,6 +232,34 @@ export const READABILITY_STRESS_CASES: readonly StressCase[] = [
   },
   {
     kind: 'mil-std',
+    id: 'cruise-missile',
+    name: 'Cruise Missile',
+    category: 'Octagon',
+    note: '02/110700 · Air Missile frame + swept wings',
+    symbolSet: '02',
+    entityCode: '110700',
+  },
+  {
+    kind: 'mil-std',
+    id: 'space-satellite',
+    name: 'Satellite (Space)',
+    category: 'Capped Arch',
+    note: '05/110200 · Capped Space arch + solar array',
+    symbolSet: '05',
+    entityCode: '110200',
+  },
+  {
+    kind: 'mil-std',
+    id: 'space-comms-sat',
+    name: 'Communication Satellite (LEO)',
+    category: 'Capped Arch',
+    note: '05/110500 + Mod1 01 · Space arch + COM + LEO clearance',
+    symbolSet: '05',
+    entityCode: '110500',
+    modifier1: '01',
+  },
+  {
+    kind: 'mil-std',
     id: 'surface-combatant',
     name: 'Surface Combatant',
     category: 'Octagon',
@@ -256,6 +296,78 @@ export const READABILITY_STRESS_CASES: readonly StressCase[] = [
   },
   {
     kind: 'mil-std',
+    id: 'cm-checkpoint',
+    name: 'Checkpoint (Control Measure)',
+    category: 'Unframed',
+    note: '25/130300 · Unframed bottom-tip pin + dark-map halo',
+    symbolSet: '25',
+    entityCode: '130300',
+  },
+  {
+    kind: 'mil-std',
+    id: 'cm-landing-zone',
+    name: 'Landing Zone (Control Measure)',
+    category: 'Unframed',
+    note: '25/200300 · Tapered aviation zone pin (bottom-tip)',
+    symbolSet: '25',
+    entityCode: '200300',
+  },
+  {
+    kind: 'mil-std',
+    id: 'cm-trp',
+    name: 'Target Reference Point (Control Measure)',
+    category: 'Unframed',
+    note: '25/240602 · Center-anchored crosshair + TRP badge',
+    symbolSet: '25',
+    entityCode: '240602',
+  },
+  {
+    kind: 'mil-std',
+    id: 'cm-medevac-ccp',
+    name: 'Casualty Collection / Medevac Point',
+    category: 'Unframed',
+    note: '25/320300 · Sustainment bottom-tip pin + medical cross',
+    symbolSet: '25',
+    entityCode: '320300',
+  },
+  {
+    kind: 'mil-std',
+    id: 'act-bombing-ied',
+    name: 'Bombing / IED Explosion',
+    category: 'Activities',
+    note: '40/110200 · Activities top-corner ticks + radial burst',
+    symbolSet: '40',
+    entityCode: '110200',
+  },
+  {
+    kind: 'mil-std',
+    id: 'act-demonstration',
+    name: 'Demonstration / Protest',
+    category: 'Activities',
+    note: '40/120200 · Activities frame + civil placard glyph',
+    symbolSet: '40',
+    entityCode: '120200',
+  },
+  {
+    kind: 'mil-std',
+    id: 'cyber-dco',
+    name: 'Defensive Cyber Operations',
+    category: 'Cyberspace',
+    note: '60/110100 · Cyberspace ground frame + defense shield',
+    symbolSet: '60',
+    entityCode: '110100',
+  },
+  {
+    kind: 'mil-std',
+    id: 'cyber-botnet',
+    name: 'Botnet (Cyberspace)',
+    category: 'Cyberspace',
+    note: '60/120300 · Cyberspace frame + multi-node graph',
+    symbolSet: '60',
+    entityCode: '120300',
+  },
+  {
+    kind: 'mil-std',
     id: 'hq-tf-bn-damaged',
     name: 'HQ + Task Force + Battalion + Damaged',
     category: 'Amplified',
@@ -273,6 +385,26 @@ export const READABILITY_STRESS_CASES: readonly StressCase[] = [
     category: 'CoT Marker',
     note: 'b-a-o-tbl · Non-atom TAK emergency beacon',
     cotType: 'b-a-o-tbl',
+  },
+];
+
+const LAB_FILTER_PILLS: readonly {
+  readonly id: CatalogFilterId;
+  readonly label: string;
+  readonly count: number;
+}[] = [
+  { id: 'all', label: 'All Sets', count: READABILITY_STRESS_CASES.length },
+  ...ALL_SET_LIST.map((setDef) => ({
+    id: setDef.code as PlaygroundSymbolSet,
+    label: SET_SHORT_LABELS[setDef.code as PlaygroundSymbolSet],
+    count: READABILITY_STRESS_CASES.filter(
+      (item) => item.kind === 'mil-std' && item.symbolSet === setDef.code,
+    ).length,
+  })),
+  {
+    id: 'cot',
+    label: 'CoT Markers',
+    count: READABILITY_STRESS_CASES.filter((item) => item.kind === 'cot-marker').length,
   },
 ];
 
@@ -294,6 +426,7 @@ export const ReadabilityLab = memo(function ReadabilityLab({
   const [detail, setDetail] = useState<DetailLevel>('full');
   const [surfaceCompare, setSurfaceCompare] = useState<SurfaceCompareMode>('current');
   const [zoom, setZoom] = useState<InspectionZoom>(1);
+  const [symbolSetFilter, setSymbolSetFilter] = useState<CatalogFilterId>('all');
 
   const activeAffiliation = useMemo(
     () => LAB_AFFILIATIONS.find((opt) => opt.id === affiliation) ?? LAB_AFFILIATIONS[0],
@@ -312,7 +445,11 @@ export const ReadabilityLab = memo(function ReadabilityLab({
 
   const resolvedRows = useMemo(() => {
     const standardIdentity = activeAffiliation?.standardIdentity ?? '3';
-    return READABILITY_STRESS_CASES.map((item) => {
+    return READABILITY_STRESS_CASES.filter((item) => {
+      if (symbolSetFilter === 'all') return true;
+      if (symbolSetFilter === 'cot') return item.kind === 'cot-marker';
+      return item.kind === 'mil-std' && item.symbolSet === symbolSetFilter;
+    }).map((item) => {
       if (item.kind === 'cot-marker') {
         return { item, sidc: undefined };
       }
@@ -329,7 +466,7 @@ export const ReadabilityLab = memo(function ReadabilityLab({
       });
       return { item, sidc };
     });
-  }, [activeAffiliation]);
+  }, [activeAffiliation, symbolSetFilter]);
 
   return (
     <section
@@ -342,18 +479,19 @@ export const ReadabilityLab = memo(function ReadabilityLab({
       data-lab-detail={detail}
       data-lab-surface-mode={surfaceCompare}
       data-lab-zoom={zoom}
+      data-lab-filter={symbolSetFilter}
     >
       <div className="panel-header">
         <div>
           <h2 id="readability-lab-heading">Multi-Scale Readability Lab</h2>
           <p className="panel-subtitle">
             Interactive benchmark across <strong>{READABILITY_STRESS_CASES.length}</strong>{' '}
-            full-frame, compound, octagon, amplified, and CoT stress-test symbols rendered
-            simultaneously at <code>20px</code>, <code>24px</code>, <code>32px</code>,{' '}
-            <code>48px</code>, and <code>64px</code>. Compare automatic <code>opticalSizing</code>{' '}
-            (On vs. Raw Linear) and opt-in <code>detail</code> LOD (<code>full</code> /{' '}
-            <code>auto</code> / <code>compact</code>) across the active Theme (<code>{theme}</code>)
-            and Mode (<code>{themeMode}</code>).
+            specimens spanning all 11 Symbol Sets (including Space, unframed Point Control Measures,
+            Activities, and Cyberspace) plus CoT markers at <code>20px</code>, <code>24px</code>,{' '}
+            <code>32px</code>, <code>48px</code>, and <code>64px</code>. Compare automatic{' '}
+            <code>opticalSizing</code> (On vs. Raw Linear) and opt-in <code>detail</code> LOD (
+            <code>full</code> / <code>auto</code> / <code>compact</code>) across the active Theme (
+            <code>{theme}</code>) and Mode (<code>{themeMode}</code>).
           </p>
         </div>
 
@@ -491,12 +629,31 @@ export const ReadabilityLab = memo(function ReadabilityLab({
         </div>
       </div>
 
+      <fieldset className="filter-pills" aria-label="Readability Lab symbol set filter">
+        {LAB_FILTER_PILLS.map((pill) => {
+          const isActive = symbolSetFilter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              className={`pill-btn${isActive ? ' pill-btn--active' : ''}`}
+              aria-pressed={isActive}
+              data-testid={`lab-filter-${pill.id}`}
+              onClick={() => setSymbolSetFilter(pill.id)}
+            >
+              <span>{pill.label}</span>
+              <span className="pill-count">{pill.count}</span>
+            </button>
+          );
+        })}
+      </fieldset>
+
       {/* Scrollable region following Modern Web Guidance responsive table semantics */}
       <section className="lab-table-wrapper" aria-labelledby="readability-table-caption">
         <table className="lab-table" data-testid="readability-table" data-zoom={zoom}>
           <caption id="readability-table-caption" className="visually-hidden">
-            Multi-scale readability comparison matrix across 20 tactical symbols at 20px, 24px,
-            32px, 48px, and 64px
+            Multi-scale readability comparison matrix across {resolvedRows.length} tactical symbols
+            at 20px, 24px, 32px, 48px, and 64px
           </caption>
           <thead>
             <tr>
@@ -515,7 +672,12 @@ export const ReadabilityLab = memo(function ReadabilityLab({
           </thead>
           <tbody>
             {resolvedRows.map(({ item, sidc }) => (
-              <tr key={item.id} data-testid="readability-row" data-case-id={item.id}>
+              <tr
+                key={item.id}
+                data-testid="readability-row"
+                data-case-id={item.id}
+                data-symbol-set={item.kind === 'mil-std' ? item.symbolSet : 'cot'}
+              >
                 <th scope="row" className="lab-row-header">
                   <div className="lab-symbol-info">
                     <div className="lab-symbol-title-row">
@@ -590,7 +752,7 @@ export const ReadabilityLab = memo(function ReadabilityLab({
                                       opticalSizing={isOptical}
                                       detail={detail}
                                       idPrefix={idPrefix}
-                                      registry={coreRegistry}
+                                      registry={allRegistry}
                                     />
                                   ) : (
                                     <CotSymbol
@@ -603,7 +765,7 @@ export const ReadabilityLab = memo(function ReadabilityLab({
                                       opticalSizing={isOptical}
                                       detail={detail}
                                       idPrefix={idPrefix}
-                                      registry={coreRegistry}
+                                      registry={allRegistry}
                                     />
                                   )}
                                 </div>

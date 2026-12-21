@@ -425,6 +425,20 @@ pre,
   border-top: 1px solid var(--border-subtle);
 }
 
+.preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-group__label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
 .cot-presets {
   display: flex;
   flex-wrap: wrap;
@@ -441,12 +455,17 @@ pre,
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   padding: 5px 9px;
+  min-height: 28px;
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.chip-btn--legacy {
+  border-color: var(--warn-border);
 }
 
 .chip-btn:hover {
@@ -456,6 +475,79 @@ pre,
 .chip-btn code {
   color: var(--accent-text);
   font-size: 11px;
+}
+
+.legacy-banner {
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  border: 1px solid var(--warn-border);
+  background-color: var(--warn-bg);
+  color: var(--warn-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legacy-banner--exact {
+  border-color: var(--ok-border);
+  background-color: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.legacy-banner__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.legacy-banner__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.legacy-banner__codes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.legacy-banner__codes code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.28);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.legacy-banner__diagnostics {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.legacy-banner__diagnostics code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.28);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.legacy-diag-field {
+  font-weight: 600;
+}
+
+.legacy-banner__exact-note {
+  margin: 0;
+  font-size: 12px;
 }
 
 .validation-box {
@@ -1046,8 +1138,8 @@ pre,
 }
 
 .maplibre-canvas-host {
-  min-height: 400px;
-  height: 420px;
+  min-height: 440px;
+  height: 520px;
   width: 100%;
   border-radius: 10px;
   overflow: hidden;
@@ -1064,6 +1156,7 @@ pre,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  max-height: 520px;
 }
 
 .maplibre-legend h3 {
@@ -1082,10 +1175,12 @@ pre,
 .legend-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 2px 0 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
+  flex: 1;
 }
 
 .legend-item {
@@ -1136,6 +1231,18 @@ pre,
 }
 
 .legend-item__meta code {
+  color: var(--stage-code-text);
+  background-color: var(--stage-code-bg);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.legend-item__anchor {
+  font-size: 11px;
+  color: var(--stage-text-secondary);
+}
+
+.legend-item__anchor code {
   color: var(--stage-code-text);
   background-color: var(--stage-code-bg);
   padding: 1px 4px;

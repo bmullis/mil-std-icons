@@ -1,15 +1,18 @@
 import {
   PACKAGE_NAME as CORE_PACKAGE_NAME,
-  parseSidc,
   type ThemeMode,
   type ThemeName,
 } from '@mil-std-icons/core';
 import { cotToSidc, sidcToCot } from '@mil-std-icons/core/cot';
+import { normalizeSidc } from '@mil-std-icons/core/legacy';
 import { PACKAGE_NAME as REACT_PACKAGE_NAME } from '@mil-std-icons/react';
 import { type ReactElement, useCallback, useMemo, useState } from 'react';
 import {
+  ALL_SET_LIST,
+  COT_MARKER_CATALOG_ITEMS,
   DISPLAY_SURFACES,
   type DisplaySurface,
+  MIL_STD_CATALOG_ITEMS,
   THEME_MODE_OPTIONS,
   THEME_OPTIONS,
 } from './catalog-data.js';
@@ -39,9 +42,9 @@ export function App(): ReactElement {
     if (composerState.mode === 'cot') {
       return `cot:${composerState.cotType.toLowerCase()}`;
     }
-    const parsed = parseSidc(composerState.rawSidc);
-    if (!parsed.ok) return null;
-    return `${parsed.value.symbolSet}:${parsed.value.entityCode}`;
+    const normalized = normalizeSidc(composerState.rawSidc);
+    if (!normalized.ok) return null;
+    return `${normalized.parsed.symbolSet}:${normalized.parsed.entityCode}`;
   }, [composerState]);
 
   const handleSelectMilStd = useCallback((sidc: string, label: string) => {
@@ -84,8 +87,8 @@ export function App(): ReactElement {
             <h1>MIL-STD Icons Playground</h1>
           </div>
           <p className="brand-meta">
-            <code>{CORE_PACKAGE_NAME}</code> · <code>{REACT_PACKAGE_NAME}</code> · MIL-STD-2525D/E
-            &amp; APP-6D/E
+            <code>{CORE_PACKAGE_NAME}</code> · <code>{REACT_PACKAGE_NAME}</code> · MIL-STD-2525D/E,
+            APP-6D/E &amp; Legacy 2525C · {ALL_SET_LIST.length} Symbol Sets
           </p>
         </div>
 
@@ -198,14 +201,17 @@ export function App(): ReactElement {
           theme={theme}
           themeMode={themeMode}
           surface={surface}
+          onSelectMilStd={handleSelectMilStd}
           onSelectCot={handleSelectCot}
         />
       </main>
 
       <footer className="app-footer">
         <p>
-          MIL-STD Icons v0.1 Core Tactical Pack · Dual-licensed <code>MIT OR Apache-2.0</code> ·
-          100% offline-capable local playground.
+          MIL-STD Icons v0.2 · {ALL_SET_LIST.length} Symbol Sets ({MIL_STD_CATALOG_ITEMS.length}{' '}
+          curated entities + {COT_MARKER_CATALOG_ITEMS.length} CoT Tactical Markers) &amp; Legacy
+          2525C Converter · Dual-licensed <code>MIT OR Apache-2.0</code> · 100% offline-capable
+          local playground.
         </p>
       </footer>
     </div>

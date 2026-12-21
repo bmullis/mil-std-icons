@@ -1,8 +1,6 @@
 import {
   buildSidc,
-  type CoreSymbolSet,
   type DetailLevel,
-  isCoreSymbolSet,
   parseSidc,
   renderSymbol,
   type SidcAmplifier,
@@ -12,19 +10,23 @@ import {
   type SidcStatus,
   type ThemeMode,
   type ThemeName,
-  validateSidc,
 } from '@mil-std-icons/core';
 import { cotToSidc, parseCotType, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
+import { isSidc15, normalizeSidc, type Sidc15Diagnostic } from '@mil-std-icons/core/legacy';
 import { CotSymbol, TacSymbol } from '@mil-std-icons/react';
 import { type ReactElement, useEffect, useMemo, useState } from 'react';
 import {
   AMPLIFIER_OPTION_GROUPS,
+  allRegistry,
   CONTEXT_OPTIONS,
   COT_QUICK_EXAMPLES,
-  coreRegistry,
   type DisplaySurface,
   getEntitiesForSet,
   HQ_TF_DUMMY_OPTIONS,
+  isPlaygroundSymbolSet,
+  type PlaygroundSymbolSet,
+  SIDC15_QUICK_EXAMPLES,
+  SIDC20_QUICK_EXAMPLES,
   STANDARD_IDENTITY_OPTIONS,
   STATUS_OPTIONS,
   SYMBOL_SET_OPTIONS,
@@ -49,7 +51,7 @@ export interface SymbolComposerProps {
 interface StructuredFields {
   readonly context: SidcContext;
   readonly standardIdentity: SidcStandardIdentity;
-  readonly symbolSet: CoreSymbolSet;
+  readonly symbolSet: PlaygroundSymbolSet;
   readonly status: SidcStatus;
   readonly hqTaskForceDummy: SidcHqTaskForceDummy;
   readonly amplifier: SidcAmplifier;
@@ -79,7 +81,7 @@ function extractFields(sidc: string): StructuredFields {
   return {
     context: v.context,
     standardIdentity: v.standardIdentity,
-    symbolSet: isCoreSymbolSet(v.symbolSet) ? v.symbolSet : '10',
+    symbolSet: isPlaygroundSymbolSet(v.symbolSet) ? v.symbolSet : '10',
     status: v.status,
     hqTaskForceDummy: v.hqTaskForceDummy,
     amplifier: v.amplifier,
@@ -173,7 +175,7 @@ export function SymbolComposer({
     });
   };
 
-  const handleSymbolSetChange = (nextSet: CoreSymbolSet): void => {
+  const handleSymbolSetChange = (nextSet: PlaygroundSymbolSet): void => {
     const nextEntities = getEntitiesForSet(nextSet);
     const firstCode = nextEntities[0]?.code ?? '000000';
     updateField({ symbolSet: nextSet, entityCode: firstCode });
@@ -195,12 +197,54 @@ export function SymbolComposer({
     }
   };
 
-  const sidcValidation = useMemo(() => validateSidc(value.rawSidc), [value.rawSidc]);
+  const handleRawSidcChange = (nextRaw: string): void => {
+    const trimmed = nextRaw.trim();
+    const normalized = normalizeSidc(trimmed);
+    const cotRes = normalized.ok ? sidcToCot(normalized.sidc) : undefined;
+    onChange({
+      mode: 'sidc',
+      rawSidc: trimmed,
+      cotType: cotRes?.ok ? cotRes.cotType : value.cotType,
+    });
+  };
+
+  const normalizedSidc = useMemo(() => normalizeSidc(value.rawSidc), [value.rawSidc]);
+  const detectedLegacy15 = useMemo(() => isSidc15(value.rawSidc), [value.rawSidc]);
+  const legacyBanner = useMemo<{
+    readonly sourceSidc15: string;
+    readonly normalizedSidc20: string;
+    readonly exact: boolean;
+    readonly diagnostics: readonly Sidc15Diagnostic[];
+  } | null>(() => {
+    if (value.mode !== 'sidc' || !detectedLegacy15 || !normalizedSidc.ok) {
+      return null;
+    }
+    if (normalizedSidc.sourceFormat !== '15-char') {
+      return null;
+    }
+    return {
+      sourceSidc15: value.rawSidc.toUpperCase(),
+      normalizedSidc20: normalizedSidc.sidc,
+      exact: normalizedSidc.exact,
+      diagnostics: normalizedSidc.diagnostics,
+    };
+  }, [value.mode, value.rawSidc, detectedLegacy15, normalizedSidc]);
+
+  const handleApplyNormalizedSidc = (): void => {
+    if (!legacyBanner) return;
+    const cotRes = sidcToCot(legacyBanner.normalizedSidc20);
+    onChange({
+      mode: 'sidc',
+      rawSidc: legacyBanner.normalizedSidc20,
+      cotType: cotRes.ok ? cotRes.cotType : value.cotType,
+    });
+  };
+
   const cotParse = useMemo(() => parseCotType(value.cotType), [value.cotType]);
 
   const renderedPreview = useMemo(() => {
     if (value.mode === 'sidc') {
-      if (!sidcValidation.valid) {
+      if (!normalizedSidc.ok) {
         return {
           ok: false as const,
           fallback: true,
@@ -209,17 +253,18 @@ export function SymbolComposer({
           canonicalSidc: undefined as string | undefined,
           canonicalCot: undefined as string | undefined,
           dimensions: undefined as { width: number; height: number; viewBox: string } | undefined,
-          diagnostics: sidcValidation.errors.map((err) => `${err.field}: ${err.message}`),
+          diagnostics: normalizedSidc.errors.map((err) => `${err.field}: ${err.message}`),
+          isLegacyAutoNormalized: false,
         };
       }
-      const result = renderSymbol(value.rawSidc, {
+      const result = renderSymbol(normalizedSidc.sidc, {
         size: previewSize,
         theme,
         themeMode,
         opticalSizing,
         detail,
         idPrefix: 'composer-preview',
-        registry: coreRegistry,
+        registry: allRegistry,
       });
       const cotRes = sidcToCot(result.parsed.raw);
       return {
@@ -235,6 +280,7 @@ export function SymbolComposer({
           viewBox: `${result.viewBox.minX} ${result.viewBox.minY} ${result.viewBox.width} ${result.viewBox.height}`,
         },
         diagnostics: [] as string[],
+        isLegacyAutoNormalized: normalizedSidc.sourceFormat === '15-char',
       };
     }
 
@@ -245,7 +291,7 @@ export function SymbolComposer({
       opticalSizing,
       detail,
       idPrefix: 'composer-preview',
-      registry: coreRegistry,
+      registry: allRegistry,
     });
     const diagnostics: string[] = [];
     if (!cotParse.ok) {
@@ -269,12 +315,12 @@ export function SymbolComposer({
         viewBox: `${result.viewBox.minX} ${result.viewBox.minY} ${result.viewBox.width} ${result.viewBox.height}`,
       },
       diagnostics,
+      isLegacyAutoNormalized: false,
     };
   }, [
     value.mode,
-    value.rawSidc,
     value.cotType,
-    sidcValidation,
+    normalizedSidc,
     cotParse,
     previewSize,
     theme,
@@ -305,8 +351,9 @@ export function SymbolComposer({
         <div>
           <h2 id="composer-heading">Interactive SIDC &amp; CoT Composer</h2>
           <p className="panel-subtitle">
-            Compose MIL-STD-2525D/E &amp; APP-6D/E 20-digit SIDCs or inspect Cursor on Target (CoT
-            Type) inputs with live validation, ARIA labels, and fallback detection.
+            Compose 20-digit MIL-STD-2525D/E &amp; APP-6D/E SIDCs across all 11 symbol sets, paste
+            legacy 15-character MIL-STD-2525C codes for instant auto-normalization, or inspect
+            Cursor on Target (CoT Type) inputs with live ARIA labels and fallback detection.
           </p>
         </div>
 
@@ -375,7 +422,9 @@ export function SymbolComposer({
                 id="composer-symbol-set"
                 data-testid="composer-symbol-set"
                 value={fields.symbolSet}
-                onChange={(event) => handleSymbolSetChange(event.target.value as CoreSymbolSet)}
+                onChange={(event) =>
+                  handleSymbolSetChange(event.target.value as PlaygroundSymbolSet)
+                }
               >
                 {SYMBOL_SET_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -527,27 +576,118 @@ export function SymbolComposer({
 
           <div className="composer-raw-inputs">
             <div className="control-field">
-              <label htmlFor="composer-raw-sidc">Raw 20-digit SIDC</label>
+              <label htmlFor="composer-raw-sidc">
+                SIDC Input (20-digit 2525D/E or 15-char 2525C)
+              </label>
               <input
                 id="composer-raw-sidc"
                 data-testid="composer-raw-sidc"
                 type="text"
                 className="mono-input"
                 value={value.rawSidc}
-                aria-invalid={value.mode === 'sidc' && !sidcValidation.valid ? true : undefined}
+                aria-invalid={value.mode === 'sidc' && !normalizedSidc.ok ? true : undefined}
                 aria-describedby="composer-validation-panel"
-                onChange={(event) => {
-                  const nextSidc = event.target.value.trim();
-                  const cotRes = sidcToCot(nextSidc);
-                  onChange({
-                    mode: 'sidc',
-                    rawSidc: nextSidc,
-                    cotType: cotRes.ok ? cotRes.cotType : value.cotType,
-                  });
-                }}
-                placeholder="10031000001211000000"
+                onChange={(event) => handleRawSidcChange(event.target.value)}
+                placeholder="10031000001211000000 or SFGPUCI---E-USG"
                 autoComplete="off"
               />
+            </div>
+
+            {legacyBanner ? (
+              <div
+                className={`legacy-banner${legacyBanner.exact ? ' legacy-banner--exact' : ' legacy-banner--lossy'}`}
+                data-testid="legacy-normalization-banner"
+                data-legacy-exact={String(legacyBanner.exact)}
+                data-diagnostic-count={String(legacyBanner.diagnostics.length)}
+              >
+                <div className="legacy-banner__header">
+                  <div className="legacy-banner__summary" role="status" aria-live="polite">
+                    <strong>Legacy 15-char MIL-STD-2525C Auto-Normalized</strong>
+                    <div className="legacy-banner__codes">
+                      <code data-testid="legacy-source-code">{legacyBanner.sourceSidc15}</code>
+                      <span aria-hidden="true">→</span>
+                      <code data-testid="legacy-normalized-code">
+                        {legacyBanner.normalizedSidc20}
+                      </code>
+                      <span
+                        className={`status-badge${legacyBanner.exact ? ' status-badge--ok' : ' status-badge--warn'}`}
+                      >
+                        {legacyBanner.exact
+                          ? 'Exact mapping'
+                          : `${legacyBanner.diagnostics.length} lossy-field ${legacyBanner.diagnostics.length === 1 ? 'diagnostic' : 'diagnostics'}`}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="apply-normalized-sidc-btn"
+                    onClick={handleApplyNormalizedSidc}
+                  >
+                    Apply 20-digit SIDC
+                  </button>
+                </div>
+
+                {legacyBanner.diagnostics.length > 0 ? (
+                  <ul className="legacy-banner__diagnostics" data-testid="legacy-diagnostics-list">
+                    {legacyBanner.diagnostics.map((diag) => (
+                      <li
+                        key={`${diag.code}-${diag.field}-${diag.legacyValue}`}
+                        data-testid="legacy-diagnostic-item"
+                        data-diagnostic-code={diag.code}
+                      >
+                        <code>{diag.code}</code>{' '}
+                        <span className="legacy-diag-field">({diag.field})</span>: {diag.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="legacy-banner__exact-note">
+                    All legacy 2525C fields mapped cleanly to 20-digit MIL-STD-2525D/E with zero
+                    data loss.
+                  </p>
+                )}
+              </div>
+            ) : null}
+
+            <div className="preset-group">
+              <span className="preset-group__label" id="sidc15-presets-label">
+                15-char MIL-STD-2525C Presets
+              </span>
+              <fieldset className="cot-presets" aria-labelledby="sidc15-presets-label">
+                {SIDC15_QUICK_EXAMPLES.map((example) => (
+                  <button
+                    key={example.code}
+                    type="button"
+                    className="chip-btn chip-btn--legacy"
+                    data-testid={`legacy-preset-${example.code}`}
+                    onClick={() => handleRawSidcChange(example.code)}
+                  >
+                    <code>{example.code}</code>
+                    <span>{example.label}</span>
+                  </button>
+                ))}
+              </fieldset>
+            </div>
+
+            <div className="preset-group">
+              <span className="preset-group__label" id="sidc20-presets-label">
+                20-digit MIL-STD-2525D/E Presets
+              </span>
+              <fieldset className="cot-presets" aria-labelledby="sidc20-presets-label">
+                {SIDC20_QUICK_EXAMPLES.map((example) => (
+                  <button
+                    key={example.code}
+                    type="button"
+                    className="chip-btn"
+                    data-testid={`sidc20-preset-${example.code}`}
+                    onClick={() => handleRawSidcChange(example.code)}
+                  >
+                    <code>{example.code}</code>
+                    <span>{example.label}</span>
+                  </button>
+                ))}
+              </fieldset>
             </div>
 
             <div className="control-field">
@@ -569,32 +709,37 @@ export function SymbolComposer({
                     rawSidc: bridge.ok ? bridge.sidc : value.rawSidc,
                   });
                 }}
-                placeholder="a-h-A-M-F-Q or b-a-o-tbl"
+                placeholder="a-h-A-M-F-Q, a-f-G-G-G-P-L-Z, or b-a-o-tbl"
                 autoComplete="off"
               />
             </div>
 
-            <fieldset className="cot-presets" aria-label="CoT quick examples">
-              {COT_QUICK_EXAMPLES.map((example) => (
-                <button
-                  key={example.code}
-                  type="button"
-                  className="chip-btn"
-                  data-testid={`cot-preset-${example.code}`}
-                  onClick={() => {
-                    const bridge = cotToSidc(example.code);
-                    onChange({
-                      mode: 'cot',
-                      cotType: example.code,
-                      rawSidc: bridge.ok ? bridge.sidc : value.rawSidc,
-                    });
-                  }}
-                >
-                  <code>{example.code}</code>
-                  <span>{example.label}</span>
-                </button>
-              ))}
-            </fieldset>
+            <div className="preset-group">
+              <span className="preset-group__label" id="cot-presets-label">
+                CoT Type Presets
+              </span>
+              <fieldset className="cot-presets" aria-labelledby="cot-presets-label">
+                {COT_QUICK_EXAMPLES.map((example) => (
+                  <button
+                    key={example.code}
+                    type="button"
+                    className="chip-btn"
+                    data-testid={`cot-preset-${example.code}`}
+                    onClick={() => {
+                      const bridge = cotToSidc(example.code);
+                      onChange({
+                        mode: 'cot',
+                        cotType: example.code,
+                        rawSidc: bridge.ok ? bridge.sidc : value.rawSidc,
+                      });
+                    }}
+                  >
+                    <code>{example.code}</code>
+                    <span>{example.label}</span>
+                  </button>
+                ))}
+              </fieldset>
+            </div>
           </div>
 
           <div
@@ -607,7 +752,9 @@ export function SymbolComposer({
             <strong>
               {renderedPreview.ok
                 ? value.mode === 'sidc'
-                  ? 'Valid 20-digit SIDC'
+                  ? renderedPreview.isLegacyAutoNormalized
+                    ? 'Valid 15-char MIL-STD-2525C (Auto-Normalized to 20-digit SIDC)'
+                    : 'Valid 20-digit SIDC'
                   : `Valid CoT Type (${cotParse.ok ? cotParse.value.kind : 'unknown'})`
                 : value.mode === 'sidc'
                   ? 'Invalid SIDC'
@@ -623,7 +770,7 @@ export function SymbolComposer({
               <p>
                 {renderedPreview.fallback
                   ? 'Graceful Fallback Symbol active — frame, status, and amplifiers render accurately without a curated Main Icon.'
-                  : 'Matched curated symbol graphic in Core Tactical Pack.'}
+                  : 'Matched curated symbol graphic across the 11-set v0.2 catalog.'}
               </p>
             )}
           </div>
@@ -632,21 +779,21 @@ export function SymbolComposer({
         <div className="composer-preview" data-testid="composer-preview">
           <div className="preview-stage" data-surface={surface} data-testid="composer-stage">
             {value.mode === 'sidc' ? (
-              sidcValidation.valid ? (
+              normalizedSidc.ok ? (
                 <TacSymbol
-                  sidc={value.rawSidc}
+                  sidc={normalizedSidc.sidc}
                   size={previewSize}
                   theme={theme}
                   themeMode={themeMode}
                   opticalSizing={opticalSizing}
                   detail={detail}
                   idPrefix="composer-preview"
-                  registry={coreRegistry}
+                  registry={allRegistry}
                 />
               ) : (
                 <div className="preview-invalid" data-testid="composer-invalid-placeholder">
                   <span>Malformed SIDC</span>
-                  <small>Enter a valid 20-digit MIL-STD-2525D/E code</small>
+                  <small>Enter a valid 20-digit 2525D/E or 15-character 2525C code</small>
                 </div>
               )
             ) : (
@@ -658,14 +805,21 @@ export function SymbolComposer({
                 opticalSizing={opticalSizing}
                 detail={detail}
                 idPrefix="composer-preview"
-                registry={coreRegistry}
+                registry={allRegistry}
               />
             )}
           </div>
 
           <div className="preview-badges">
             <span className="status-badge">
-              Source: <strong>{value.mode === 'sidc' ? 'SIDC' : 'CoT Type'}</strong>
+              Source:{' '}
+              <strong>
+                {value.mode === 'sidc'
+                  ? renderedPreview.isLegacyAutoNormalized
+                    ? '15-char 2525C → SIDC'
+                    : 'SIDC'
+                  : 'CoT Type'}
+              </strong>
             </span>
             <span
               className={`status-badge${renderedPreview.fallback ? ' status-badge--warn' : ' status-badge--ok'}`}

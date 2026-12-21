@@ -6,6 +6,7 @@
     "paths": {
       "@mil-std-icons/core": ["../core/src/index.ts"],
       "@mil-std-icons/core/cot": ["../core/src/cot.ts"],
+      "@mil-std-icons/core/legacy": ["../core/src/legacy.ts"],
       "@mil-std-icons/core/maplibre": ["../core/src/maplibre.ts"],
       "@mil-std-icons/core/sets/*": ["../core/src/sets/*.ts"]
     }
