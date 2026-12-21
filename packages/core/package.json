@@ -73,6 +73,10 @@
       "types": "./dist/sets/air-missile.d.ts",
       "import": "./dist/sets/air-missile.js"
     },
+    "./sets/space": {
+      "types": "./dist/sets/space.d.ts",
+      "import": "./dist/sets/space.js"
+    },
     "./sets/land-unit": {
       "types": "./dist/sets/land-unit.d.ts",
       "import": "./dist/sets/land-unit.js"
@@ -92,6 +96,14 @@
     "./sets/sea-subsurface": {
       "types": "./dist/sets/sea-subsurface.d.ts",
       "import": "./dist/sets/sea-subsurface.js"
+    },
+    "./sets/activities": {
+      "types": "./dist/sets/activities.d.ts",
+      "import": "./dist/sets/activities.js"
+    },
+    "./sets/cyberspace": {
+      "types": "./dist/sets/cyberspace.d.ts",
+      "import": "./dist/sets/cyberspace.js"
     },
     "./sets/*": {
       "types": "./dist/sets/*.d.ts",

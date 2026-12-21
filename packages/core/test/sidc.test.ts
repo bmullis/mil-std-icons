@@ -7,6 +7,7 @@ import {
   encodeHqTaskForceDummy,
   getAmplifierCategory,
   getCoreEntityName,
+  getEntityName,
   isCoreSymbolSet,
   isValidSymbolSet,
   type ParsedSidc,
@@ -714,13 +715,60 @@ describe('20-digit SIDC parser, validator, builder, and ARIA descriptions', () =
           buildSidc({
             standardIdentity: '3',
             symbolSet: '05',
-            entityCode: '110100',
+            entityCode: '999999',
           }),
         ),
       ).toBe('Friendly Space Track');
 
+      expect(
+        describeSidc(
+          buildSidc({
+            standardIdentity: '3',
+            symbolSet: '45',
+            entityCode: '110100',
+          }),
+        ),
+      ).toBe('Friendly Atmospheric Symbol');
+
       expect(getCoreEntityName('10', '999999')).toBeUndefined();
       expect(getCoreEntityName('05', '110100')).toBeUndefined();
+      expect(getEntityName('05', '999999')).toBeUndefined();
+    });
+
+    it('produces concise canonical ARIA labels for extended Space (05), Activities (40), and Cyberspace (60) entities', () => {
+      expect(
+        describeSidc(
+          buildSidc({
+            standardIdentity: '3',
+            symbolSet: '05',
+            entityCode: '110100',
+          }),
+        ),
+      ).toBe('Friendly Crewed Space Vehicle');
+
+      expect(
+        describeSidc(
+          buildSidc({
+            standardIdentity: '6',
+            symbolSet: '40',
+            entityCode: '110200',
+          }),
+        ),
+      ).toBe('Hostile Bombing/IED Explosion');
+
+      expect(
+        describeSidc(
+          buildSidc({
+            standardIdentity: '3',
+            symbolSet: '60',
+            entityCode: '110100',
+          }),
+        ),
+      ).toBe('Friendly Defensive Cyber Operations');
+
+      expect(getEntityName('05', '110500')).toBe('Communication Satellite');
+      expect(getEntityName('40', '120100')).toBe('Civil Disturbance/Riot');
+      expect(getEntityName('60', '130300')).toBe('Critical Infrastructure/SCADA Node');
     });
 
     it('accepts a ParsedSidc directly and supports custom entityNameResolver', () => {
