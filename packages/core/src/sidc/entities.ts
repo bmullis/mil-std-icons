@@ -277,8 +277,78 @@ export const CORE_ENTITY_NAMES: Readonly<Record<CoreSymbolSet, Readonly<Record<s
   };
 
 /**
+ * Curated MIL-STD-2525D/E & APP-6D/E entity-name lookup for extended v0.2 Symbol Sets
+ * (`05` Space, `40` Activities, `60` Cyberspace).
+ * Used by `describeSidc` alongside `CORE_ENTITY_NAMES` for deterministic English ARIA labels.
+ */
+export const EXTENDED_ENTITY_NAMES: Readonly<
+  Partial<Record<SidcSymbolSet, Readonly<Record<string, string>>>>
+> = {
+  // 05 — Space
+  '05': {
+    '110000': 'Military Space Vehicle',
+    '110100': 'Crewed Space Vehicle',
+    '110200': 'Satellite',
+    '110300': 'Space Station',
+    '110400': 'Space Launch Vehicle',
+    '110500': 'Communication Satellite',
+    '110600': 'Reconnaissance Satellite',
+    '110700': 'Navigation Satellite',
+    '110800': 'Weather Satellite',
+    '110900': 'Early Warning Satellite',
+    '111000': 'Anti-Satellite Weapon',
+    '111100': 'Re-entry Vehicle',
+    '111200': 'Orbital Transfer Vehicle',
+    '111300': 'Deep Space Probe',
+    '120000': 'Civilian Space Vehicle',
+    '120200': 'Civilian Satellite',
+    '130000': 'Space Debris',
+  },
+
+  // 40 — Activities
+  '40': {
+    '110000': 'Incident',
+    '110101': 'Arrest/Detention',
+    '110102': 'Arson/Fire',
+    '110103': 'Assassination/Murder',
+    '110200': 'Bombing/IED Explosion',
+    '110500': 'Sniper/Ambush Incident',
+    '110600': 'Poisoning/CBRN Incident',
+    '110800': 'Kidnapping/Hostage',
+    '110900': 'Hijacking',
+    '111000': 'Looting/Pillaging',
+    '111100': 'Piracy',
+    '111200': 'Smuggling/Trafficking',
+    '111300': 'Narcotics/Drug Operation',
+    '111400': 'Sabotage',
+    '120000': 'Criminal Activity',
+    '120100': 'Civil Disturbance/Riot',
+    '120200': 'Demonstration/Protest',
+    '120300': 'Search and Rescue/Humanitarian Event',
+  },
+
+  // 60 — Cyberspace
+  '60': {
+    '110000': 'Cyberspace Operations',
+    '110100': 'Defensive Cyber Operations',
+    '110200': 'Offensive Cyber Operations',
+    '110300': 'Cyber Operations Center',
+    '120100': 'Threat Actor/APT',
+    '120200': 'Malware/Exploit',
+    '120300': 'Botnet',
+    '120400': 'Phishing/Social Engineering',
+    '120500': 'Denial of Service',
+    '120600': 'Data Exfiltration/Breach',
+    '130100': 'Command and Control Server',
+    '130200': 'Firewall/Network Defense Node',
+    '130300': 'Critical Infrastructure/SCADA Node',
+    '130400': 'Wireless/RF Cyber Access Node',
+  },
+};
+
+/**
  * Looks up a canonical English entity name from the built-in Core Tactical Pack catalog.
- * Returns `undefined` when the Symbol Set or 6-digit Entity Code is not in the curated lookup.
+ * Returns `undefined` when the Symbol Set or 6-digit Entity Code is not in the v0.1 Core lookup.
  */
 export function getCoreEntityName(
   symbolSet: SidcSymbolSet,
@@ -289,4 +359,12 @@ export function getCoreEntityName(
   }
   const table = CORE_ENTITY_NAMES[symbolSet as CoreSymbolSet];
   return table[entityCode];
+}
+
+/**
+ * Looks up a canonical English entity name across all built-in Core and Extended Symbol Set catalogs.
+ * Returns `undefined` when the Symbol Set or 6-digit Entity Code is not in the curated lookup.
+ */
+export function getEntityName(symbolSet: SidcSymbolSet, entityCode: string): string | undefined {
+  return getCoreEntityName(symbolSet, entityCode) ?? EXTENDED_ENTITY_NAMES[symbolSet]?.[entityCode];
 }

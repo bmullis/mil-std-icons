@@ -119,6 +119,21 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       'Autonomous Underwater Vehicle',
       'Underwater Improvised Explosive Device',
       'Bottomed Submarine',
+      // 05 Space
+      'Crewed Space Vehicle',
+      'Deep Space Probe',
+      'Orbital Transfer Vehicle',
+      'Anti-Satellite Weapon',
+      // 40 Activities
+      'Bombing/IED Explosion',
+      'Civil Disturbance/Riot',
+      'Looting/Pillaging',
+      'Narcotics/Drug Operation',
+      // 60 Cyberspace
+      'Defensive Cyber Operations',
+      'Phishing/Social Engineering',
+      'Critical Infrastructure/SCADA Node',
+      'Data Exfiltration/Breach',
     ];
 
     for (const marker of forbiddenFromOtherSets) {
@@ -140,7 +155,129 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(fullCoreBundle).toContain('Aircraft Carrier');
     expect(fullCoreBundle).toContain('Snorkeling Submarine');
     expect(fullCoreBundle).toContain('Fixed Wing Aircraft');
+    // coreSymbolSets must remain pinned to the 7 v0.1 sets (excluding Space, Activities, Cyberspace)
+    expect(fullCoreBundle).not.toContain('Crewed Space Vehicle');
+    expect(fullCoreBundle).not.toContain('Deep Space Probe');
+    expect(fullCoreBundle).not.toContain('Bombing/IED Explosion');
+    expect(fullCoreBundle).not.toContain('Civil Disturbance/Riot');
+    expect(fullCoreBundle).not.toContain('Defensive Cyber Operations');
+    expect(fullCoreBundle).not.toContain('Phishing/Social Engineering');
     expect(landOnlyBundle.length).toBeLessThan(fullCoreBundle.length);
+  });
+
+  it('isolates each extended v0.2 symbol set (space, activities, cyberspace) from all other 9 symbol sets', async () => {
+    const setMarkers = {
+      air: ['Fixed Wing Aircraft', 'Lighter Than Air Craft', 'MEDEVAC Aircraft'],
+      'air-missile': ['Anti-Ballistic Missile', 'Cruise Missile', 'Anti-Ship Missile'],
+      'land-unit': [
+        'Mechanized Infantry',
+        'Self-Propelled Field Artillery',
+        'Explosive Ordnance Disposal',
+      ],
+      'land-equipment': [
+        'Cross-Country Truck',
+        'Mine Clearing Equipment',
+        'Multiple Rocket Launcher',
+      ],
+      'land-installations': [
+        'Petroleum Facility',
+        'Helicopter Landing Site',
+        'Power Generation Station',
+      ],
+      'sea-surface': ['Aircraft Carrier', 'Replenishment Oiler', 'Littoral Combat Ship'],
+      'sea-subsurface': [
+        'Snorkeling Submarine',
+        'Autonomous Underwater Vehicle',
+        'Bottomed Submarine',
+      ],
+      space: ['Crewed Space Vehicle', 'Orbital Transfer Vehicle', 'Deep Space Probe'],
+      activities: ['Bombing/IED Explosion', 'Civil Disturbance/Riot', 'Narcotics/Drug Operation'],
+      cyberspace: [
+        'Defensive Cyber Operations',
+        'Phishing/Social Engineering',
+        'Critical Infrastructure/SCADA Node',
+      ],
+    } as const;
+
+    const targets = [
+      {
+        id: 'space' as const,
+        exportName: 'spaceSymbolSet',
+        srcPath: './src/sets/space.ts',
+        subpath: '@mil-std-icons/core/sets/space',
+        sidc: '10030500001102000000',
+      },
+      {
+        id: 'activities' as const,
+        exportName: 'activitiesSymbolSet',
+        srcPath: './src/sets/activities.ts',
+        subpath: '@mil-std-icons/core/sets/activities',
+        sidc: '10064000001102000000',
+      },
+      {
+        id: 'cyberspace' as const,
+        exportName: 'cyberspaceSymbolSet',
+        srcPath: './src/sets/cyberspace.ts',
+        subpath: '@mil-std-icons/core/sets/cyberspace',
+        sidc: '10036000001101000000',
+      },
+    ];
+
+    for (const target of targets) {
+      const bundle = await bundleVirtualEntry(`
+        import { renderSymbol } from './src/index.ts';
+        import { ${target.exportName} } from '${target.srcPath}';
+
+        export function renderOne() {
+          return renderSymbol('${target.sidc}', { sets: [${target.exportName}] });
+        }
+      `);
+
+      for (const expectedMarker of setMarkers[target.id]) {
+        expect(bundle, `${target.id} bundle should contain "${expectedMarker}"`).toContain(
+          expectedMarker,
+        );
+      }
+
+      for (const [otherId, markers] of Object.entries(setMarkers)) {
+        if (otherId === target.id) continue;
+        for (const forbidden of markers) {
+          expect(
+            bundle,
+            `${target.id} bundle should exclude "${forbidden}" from ${otherId}`,
+          ).not.toContain(forbidden);
+        }
+      }
+
+      // Also verify built package.json subpath isolation when dist/ is present
+      if (existsSync(resolve(packageDir, 'dist/index.js'))) {
+        const builtBundle = await bundleVirtualEntry(`
+          import { renderSymbol } from '@mil-std-icons/core';
+          import { ${target.exportName} } from '${target.subpath}';
+
+          export function renderOne() {
+            return renderSymbol('${target.sidc}', { sets: [${target.exportName}] });
+          }
+        `);
+
+        for (const expectedMarker of setMarkers[target.id]) {
+          expect(
+            builtBundle,
+            `built ${target.id} bundle should contain "${expectedMarker}"`,
+          ).toContain(expectedMarker);
+        }
+
+        for (const [otherId, markers] of Object.entries(setMarkers)) {
+          if (otherId === target.id) continue;
+          for (const forbidden of markers) {
+            expect(
+              builtBundle,
+              `built ${target.id} bundle should exclude "${forbidden}" from ${otherId}`,
+            ).not.toContain(forbidden);
+          }
+        }
+      }
+    }
   });
 
   it('excludes land, missile, and sea sets when importing only renderSymbol and airSymbolSet', async () => {
@@ -192,6 +329,12 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(builtLandOnly).not.toContain('Petroleum Facility');
     expect(builtLandOnly).not.toContain('Aircraft Carrier');
     expect(builtLandOnly).not.toContain('Snorkeling Submarine');
+    expect(builtLandOnly).not.toContain('Crewed Space Vehicle');
+    expect(builtLandOnly).not.toContain('Bombing/IED Explosion');
+    expect(builtLandOnly).not.toContain('Defensive Cyber Operations');
+    expect(builtFullCore).not.toContain('Crewed Space Vehicle');
+    expect(builtFullCore).not.toContain('Bombing/IED Explosion');
+    expect(builtFullCore).not.toContain('Defensive Cyber Operations');
     expect(builtLandOnly.length).toBeLessThan(builtFullCore.length);
   });
 
@@ -278,6 +421,9 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       'Petroleum Facility',
       'Cross-Country Truck',
       'Cruise Missile',
+      'Crewed Space Vehicle',
+      'Bombing/IED Explosion',
+      'Defensive Cyber Operations',
       'http://www.w3.org/2000/svg',
       'data-layer',
       'frame-halo',

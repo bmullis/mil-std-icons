@@ -22,14 +22,17 @@ import {
   renderSymbolToImageData,
   svgToDataUri,
 } from '../src/maplibre.js';
+import { activitiesSymbolSet } from '../src/sets/activities.js';
 import { airSymbolSet } from '../src/sets/air.js';
 import { airMissileSymbolSet } from '../src/sets/air-missile.js';
 import { coreSymbolSets } from '../src/sets/core.js';
+import { cyberspaceSymbolSet } from '../src/sets/cyberspace.js';
 import { landEquipmentSymbolSet } from '../src/sets/land-equipment.js';
 import { landInstallationsSymbolSet } from '../src/sets/land-installations.js';
 import { landUnitSymbolSet } from '../src/sets/land-unit.js';
 import { seaSubsurfaceSymbolSet } from '../src/sets/sea-subsurface.js';
 import { seaSurfaceSymbolSet } from '../src/sets/sea-surface.js';
+import { spaceSymbolSet } from '../src/sets/space.js';
 
 interface PackageManifest {
   name: string;
@@ -98,6 +101,32 @@ describe('@mil-std-icons/core entrypoints', () => {
     }
   });
 
+  it('exports extended v0.2 Space (05), Activities (40), and Cyberspace (60) symbol sets independently without mutating sets/core', () => {
+    const extended = [spaceSymbolSet, activitiesSymbolSet, cyberspaceSymbolSet];
+
+    expect(extended.map((set) => `${set.code}:${set.id}`)).toEqual([
+      '05:space',
+      '40:activities',
+      '60:cyberspace',
+    ]);
+    for (const set of extended) {
+      expect(Object.keys(set.entities ?? {}).length).toBeGreaterThan(0);
+      expect(Object.keys(set.modifiers1 ?? {}).length).toBeGreaterThan(0);
+      expect(Object.keys(set.modifiers2 ?? {}).length).toBeGreaterThan(0);
+    }
+
+    expect(coreSymbolSets).toHaveLength(7);
+    expect(coreSymbolSets.map((set) => set.code)).toEqual([
+      '01',
+      '02',
+      '10',
+      '15',
+      '20',
+      '30',
+      '35',
+    ]);
+  });
+
   it('enforces zero runtime dependencies and dual-license ESM package invariants', () => {
     expect(manifest.name).toBe('@mil-std-icons/core');
     expect(manifest.type).toBe('module');
@@ -116,26 +145,32 @@ describe('@mil-std-icons/core entrypoints', () => {
         './sets/core',
         './sets/air',
         './sets/air-missile',
+        './sets/space',
         './sets/land-unit',
         './sets/land-equipment',
         './sets/land-installations',
         './sets/sea-surface',
         './sets/sea-subsurface',
+        './sets/activities',
+        './sets/cyberspace',
         './sets/*',
       ]),
     );
 
-    // Ensure only the 8 public symbol-set subpaths live under src/sets/ (no internal helpers reachable via ./sets/*)
+    // Ensure only public symbol-set subpaths live under src/sets/ (no internal helpers reachable via ./sets/*)
     const setFiles = readdirSync(resolve(packageDir, 'src/sets')).sort();
     expect(setFiles).toEqual([
+      'activities.ts',
       'air-missile.ts',
       'air.ts',
       'core.ts',
+      'cyberspace.ts',
       'land-equipment.ts',
       'land-installations.ts',
       'land-unit.ts',
       'sea-subsurface.ts',
       'sea-surface.ts',
+      'space.ts',
     ]);
   });
 });

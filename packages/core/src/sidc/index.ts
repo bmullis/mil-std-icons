@@ -33,7 +33,12 @@ export {
   SIDC_VERSIONS,
 } from './constants.js';
 export { buildSidc, describeSidc, parseSidc, validateSidc } from './engine.js';
-export { CORE_ENTITY_NAMES, getCoreEntityName } from './entities.js';
+export {
+  CORE_ENTITY_NAMES,
+  EXTENDED_ENTITY_NAMES,
+  getCoreEntityName,
+  getEntityName,
+} from './entities.js';
 export type {
   BuildSidcInput,
   CoreSymbolSet,

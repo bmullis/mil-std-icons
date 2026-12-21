@@ -171,7 +171,7 @@ export interface BuildSidcInput {
 export interface DescribeSidcOptions {
   /**
    * Optional resolver that returns a canonical entity name for a given Symbol Set and 6-digit Entity Code.
-   * When omitted or returning `undefined`, `describeSidc` falls back to the built-in Core Tactical Pack table
+   * When omitted or returning `undefined`, `describeSidc` falls back to the built-in entity name catalog
    * and then to `"<Identity> <Symbol Set>"`.
    */
   readonly entityNameResolver?: (

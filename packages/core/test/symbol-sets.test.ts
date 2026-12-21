@@ -6,13 +6,17 @@ import {
   createRenderer,
   describeSidc,
   getCoreEntityName,
+  getEntityName,
   renderSymbol,
   type SafeZoneRegion,
   SIDC_STANDARD_IDENTITIES,
+  SPACE_CAP_Y,
   type SvgChildNode,
   type SvgElementNode,
   THEME_NAMES,
 } from '../src/index.js';
+import { sidc15To20 } from '../src/legacy.js';
+import { activitiesSymbolSet } from '../src/sets/activities.js';
 import {
   airMissileSymbolSet,
   airSymbolSet,
@@ -23,6 +27,8 @@ import {
   seaSubsurfaceSymbolSet,
   seaSurfaceSymbolSet,
 } from '../src/sets/core.js';
+import { cyberspaceSymbolSet } from '../src/sets/cyberspace.js';
+import { spaceSymbolSet } from '../src/sets/space.js';
 
 interface SampledPoint {
   readonly x: number;
@@ -955,5 +961,296 @@ describe('Core Tactical Pack Symbol Sets (Ticket 004 + Ticket 009 Dual-Contract 
     expect(airPolygons.map((node) => node.attrs?.points)).toEqual(
       landPolygons.map((node) => node.attrs?.points),
     );
+  });
+});
+
+describe('Extended v0.2 Symbol Sets — Space (05), Activities (40), and Cyberspace (60) (Ticket 013)', () => {
+  const extendedSets = [spaceSymbolSet, activitiesSymbolSet, cyberspaceSymbolSet] as const;
+
+  it('provides curated entity and modifier catalogs within spec counts while keeping coreSymbolSets pinned at 7 sets', () => {
+    expect(coreSymbolSets).toHaveLength(7);
+    expect(coreSymbolSets.map((set) => set.code)).not.toContain('05');
+    expect(coreSymbolSets.map((set) => set.code)).not.toContain('40');
+    expect(coreSymbolSets.map((set) => set.code)).not.toContain('60');
+
+    const expected: ReadonlyArray<{
+      readonly set: (typeof extendedSets)[number];
+      readonly code: string;
+      readonly id: string;
+      readonly entities: number;
+      readonly minEntities: number;
+      readonly maxEntities: number;
+      readonly modifiers1: number;
+      readonly modifiers2: number;
+    }> = [
+      {
+        set: spaceSymbolSet,
+        code: '05',
+        id: 'space',
+        entities: 17,
+        minEntities: 15,
+        maxEntities: 20,
+        modifiers1: 6,
+        modifiers2: 7,
+      },
+      {
+        set: activitiesSymbolSet,
+        code: '40',
+        id: 'activities',
+        entities: 18,
+        minEntities: 15,
+        maxEntities: 20,
+        modifiers1: 6,
+        modifiers2: 6,
+      },
+      {
+        set: cyberspaceSymbolSet,
+        code: '60',
+        id: 'cyberspace',
+        entities: 14,
+        minEntities: 12,
+        maxEntities: 16,
+        modifiers1: 5,
+        modifiers2: 5,
+      },
+    ];
+
+    for (const item of expected) {
+      expect(item.set.code).toBe(item.code);
+      expect(item.set.id).toBe(item.id);
+      const entries = Object.entries(item.set.entities ?? {});
+      expect(entries.length, `${item.id} entity count`).toBe(item.entities);
+      expect(entries.length).toBeGreaterThanOrEqual(item.minEntities);
+      expect(entries.length).toBeLessThanOrEqual(item.maxEntities);
+
+      for (const [key, def] of entries) {
+        expect(def.code).toBe(key);
+        expect(def.code).toMatch(/^[0-9]{6}$/);
+        expect(def.name.trim().length).toBeGreaterThan(0);
+        expect(getEntityName(item.set.code, def.code)).toBe(def.name);
+        expect(getCoreEntityName(item.set.code, def.code)).toBeUndefined();
+      }
+
+      const mod1Entries = Object.entries(item.set.modifiers1 ?? {});
+      const mod2Entries = Object.entries(item.set.modifiers2 ?? {});
+      expect(mod1Entries.length, `${item.id} modifiers1 count`).toBe(item.modifiers1);
+      expect(mod2Entries.length, `${item.id} modifiers2 count`).toBe(item.modifiers2);
+
+      for (const [key, mod] of [...mod1Entries, ...mod2Entries]) {
+        expect(mod.code).toBe(key);
+        expect(mod.code).toMatch(/^[0-9]{2}$/);
+        expect(mod.name.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('enforces dual-contract geometry containment, Space cap clearance, and ARIA parity across all 49 entities × 4 primary affiliations (196 combinations)', () => {
+    let checked = 0;
+
+    for (const set of extendedSets) {
+      for (const entityDef of Object.values(set.entities ?? {})) {
+        for (const standardIdentity of PRIMARY_AFFILIATIONS) {
+          const sidc = buildSidc({
+            standardIdentity,
+            symbolSet: set.code,
+            entityCode: entityDef.code,
+          });
+          const result = renderSymbol(sidc, { sets: [set] });
+          const label = `${set.id}:${entityDef.code}:id=${standardIdentity}`;
+
+          expect(result.fallback, label).toBe(false);
+          expect(result.ariaLabel.trim().length, label).toBeGreaterThan(0);
+          expect(result.ariaLabel, label).toBe(describeSidc(sidc));
+          assertSafeXml(result.svg);
+
+          const frame = buildFrameGeometry(result.parsed);
+          if (set.code === '05') {
+            expect(findElementsByAttr(result.ast, 'data-layer', 'space-cap'), label).toHaveLength(
+              1,
+            );
+          } else if (set.code === '40') {
+            expect(
+              findElementsByAttr(result.ast, 'data-layer', 'activity-corner'),
+              label,
+            ).toHaveLength(2);
+          }
+
+          const mainIconGroups = findElementsByAttr(result.ast, 'data-layer', 'main-icon');
+          expect(mainIconGroups, label).toHaveLength(1);
+          const mainIconGroup = mainIconGroups[0];
+          expect(mainIconGroup, label).toBeDefined();
+          if (mainIconGroup === undefined) continue;
+
+          const points = sampleSubtreePoints(mainIconGroup, label);
+          expect(points.length, `${label}: empty icon geometry`).toBeGreaterThan(0);
+
+          for (const pt of points) {
+            expect(
+              CONSTRUCTION_OCTAGON.containsPoint(pt.x, pt.y, 0),
+              `${label}: octagon point (${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) exceeded CONSTRUCTION_OCTAGON`,
+            ).toBe(true);
+            expect(
+              frame.contour.containsPoint(pt.x, pt.y, 5.5),
+              `${label}: octagon point (${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) violated >= 5.5u frame clearance`,
+            ).toBe(true);
+            if (set.code === '05') {
+              expect(
+                pt.y,
+                `${label}: Space icon point y=${pt.y.toFixed(2)} must stay clear below Space cap y=${SPACE_CAP_Y}`,
+              ).toBeGreaterThanOrEqual(SPACE_CAP_Y + 17);
+            }
+          }
+
+          // Ensure legible typography (no micro-text smudges in main icons)
+          for (const textNode of findElementsByTag(mainIconGroup, 'text')) {
+            const fs = Number(textNode.attrs?.['font-size'] ?? 0);
+            expect(fs, `${label}: main-icon font-size`).toBeGreaterThanOrEqual(16);
+          }
+
+          checked += 1;
+        }
+      }
+    }
+
+    expect(checked).toBe((17 + 18 + 14) * 4);
+  });
+
+  it('validates all 35 Sector 1 and Sector 2 modifiers across Space, Activities, and Cyberspace × 4 affiliations', () => {
+    let checkedModifiers = 0;
+
+    for (const set of extendedSets) {
+      const sampleEntityCode = Object.keys(set.entities ?? {})[0];
+      expect(sampleEntityCode).toBeDefined();
+      if (sampleEntityCode === undefined) continue;
+
+      for (const standardIdentity of PRIMARY_AFFILIATIONS) {
+        for (const mod1 of Object.values(set.modifiers1 ?? {})) {
+          const sidc = buildSidc({
+            standardIdentity,
+            symbolSet: set.code,
+            entityCode: sampleEntityCode,
+            modifier1: mod1.code,
+          });
+          const result = renderSymbol(sidc, { sets: [set] });
+          const frame = buildFrameGeometry(result.parsed);
+          const label = `${set.id}:mod1=${mod1.code}:id=${standardIdentity}`;
+
+          expect(result.fallback, label).toBe(false);
+          assertSafeXml(result.svg);
+
+          const mod1Groups = findElementsByAttr(result.ast, 'data-layer', 'modifier-1');
+          expect(mod1Groups, label).toHaveLength(1);
+          const group = mod1Groups[0];
+          if (group !== undefined) {
+            const pts = sampleSubtreePoints(group, label);
+            expect(pts.length, label).toBeGreaterThan(0);
+            for (const pt of pts) {
+              assertPointInRegion(pt, frame.contour.sector1Bounds, label);
+              expect(
+                frame.contour.containsPoint(pt.x, pt.y, 4.9),
+                `${label}: point (${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) too close to frame`,
+              ).toBe(true);
+              if (set.code === '05') {
+                expect(
+                  pt.y,
+                  `${label}: Space Sector 1 point y=${pt.y.toFixed(2)} must stay clear below Space cap y=${SPACE_CAP_Y}`,
+                ).toBeGreaterThanOrEqual(SPACE_CAP_Y + 5);
+              }
+            }
+            for (const textNode of findElementsByTag(group, 'text')) {
+              const fs = Number(textNode.attrs?.['font-size'] ?? 0);
+              expect(fs, `${label}: Sector 1 font-size`).toBeGreaterThanOrEqual(10.5);
+              expect(fs, `${label}: Sector 1 font-size`).toBeLessThanOrEqual(12);
+            }
+          }
+          checkedModifiers += 1;
+        }
+
+        for (const mod2 of Object.values(set.modifiers2 ?? {})) {
+          const sidc = buildSidc({
+            standardIdentity,
+            symbolSet: set.code,
+            entityCode: sampleEntityCode,
+            modifier2: mod2.code,
+          });
+          const result = renderSymbol(sidc, { sets: [set] });
+          const frame = buildFrameGeometry(result.parsed);
+          const label = `${set.id}:mod2=${mod2.code}:id=${standardIdentity}`;
+
+          expect(result.fallback, label).toBe(false);
+          assertSafeXml(result.svg);
+
+          const mod2Groups = findElementsByAttr(result.ast, 'data-layer', 'modifier-2');
+          expect(mod2Groups, label).toHaveLength(1);
+          const group = mod2Groups[0];
+          if (group !== undefined) {
+            const pts = sampleSubtreePoints(group, label);
+            expect(pts.length, label).toBeGreaterThan(0);
+            for (const pt of pts) {
+              assertPointInRegion(pt, frame.contour.sector2Bounds, label);
+              expect(
+                frame.contour.containsPoint(pt.x, pt.y, 4.9),
+                `${label}: point (${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) too close to frame`,
+              ).toBe(true);
+            }
+            for (const textNode of findElementsByTag(group, 'text')) {
+              const fs = Number(textNode.attrs?.['font-size'] ?? 0);
+              expect(fs, `${label}: Sector 2 font-size`).toBeGreaterThanOrEqual(10.5);
+              expect(fs, `${label}: Sector 2 font-size`).toBeLessThanOrEqual(12);
+            }
+          }
+          checkedModifiers += 1;
+        }
+      }
+    }
+
+    expect(checkedModifiers).toBe(35 * 4);
+  });
+
+  it('composes Main Icon + Sector 1 + Sector 2 modifiers cleanly across all 4 themes, both theme modes, optical sizes, and legacy 2525C conversions', () => {
+    const renderer = createRenderer({ sets: extendedSets });
+    const samples = [
+      buildSidc({ symbolSet: '05', entityCode: '110500', modifier1: '03', modifier2: '05' }),
+      buildSidc({ symbolSet: '40', entityCode: '110200', modifier1: '03', modifier2: '01' }),
+      buildSidc({ symbolSet: '60', entityCode: '110100', modifier1: '01', modifier2: '02' }),
+    ];
+
+    for (const sidc of samples) {
+      for (const theme of THEME_NAMES) {
+        for (const themeMode of ['resolved', 'css-vars'] as const) {
+          for (const size of [20, 32, 64]) {
+            const result = renderer.renderSymbol(sidc, { theme, themeMode, size });
+            expect(result.fallback).toBe(false);
+            assertSafeXml(result.svg);
+            expect(findElementsByAttr(result.ast, 'data-layer', 'main-icon')).toHaveLength(1);
+            expect(findElementsByAttr(result.ast, 'data-layer', 'modifier-1')).toHaveLength(1);
+            expect(findElementsByAttr(result.ast, 'data-layer', 'modifier-2')).toHaveLength(1);
+          }
+        }
+      }
+    }
+
+    // Legacy 15-char 2525C Space, Activities, and Cyberspace codes resolve to curated non-fallback icons
+    const legacyVectors = [
+      { sidc15: 'SFPPS----------', expectedAria: 'Friendly Satellite' },
+      { sidc15: 'SFPPMR---------', expectedAria: 'Friendly Reconnaissance Satellite' },
+      { sidc15: 'OHVPB----------', expectedAria: 'Hostile Bombing/IED Explosion' },
+      { sidc15: 'OHOPDR---------', expectedAria: 'Hostile Civil Disturbance/Riot' },
+      { sidc15: 'SFGPUCYD-------', expectedAria: 'Friendly Defensive Cyber Operations' },
+      { sidc15: 'SHCPO----------', expectedAria: 'Hostile Offensive Cyber Operations' },
+      { sidc15: 'SHCPX----------', expectedAria: 'Hostile Data Exfiltration/Breach' },
+    ] as const;
+
+    for (const { sidc15, expectedAria } of legacyVectors) {
+      const converted = sidc15To20(sidc15);
+      expect(converted.ok, sidc15).toBe(true);
+      if (!converted.ok) continue;
+
+      const rendered = renderer.renderSymbol(converted.sidc);
+      expect(rendered.fallback, sidc15).toBe(false);
+      expect(rendered.ariaLabel, sidc15).toBe(expectedAria);
+      expect(describeSidc(converted.sidc), sidc15).toBe(expectedAria);
+      assertSafeXml(rendered.svg);
+    }
   });
 });

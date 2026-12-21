@@ -21,7 +21,7 @@ import {
   SIDC_VERSIONS,
 } from './constants.js';
 import { formatSidcDescription } from './description.js';
-import { getCoreEntityName } from './entities.js';
+import { getEntityName } from './entities.js';
 import type {
   BuildSidcInput,
   DescribeSidcOptions,
@@ -482,7 +482,7 @@ export function describeSidc(
     rawCustomEntityName !== undefined && rawCustomEntityName.trim().length > 0
       ? rawCustomEntityName.trim()
       : undefined;
-  const resolvedEntity = customEntityName ?? getCoreEntityName(parsed.symbolSet, parsed.entityCode);
+  const resolvedEntity = customEntityName ?? getEntityName(parsed.symbolSet, parsed.entityCode);
 
   return formatSidcDescription(parsed, resolvedEntity);
 }
