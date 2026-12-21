@@ -1,0 +1,40 @@
+export {
+  isSidc15Filler,
+  isSidc15FillerChar,
+  SIDC15_AFFILIATION_MAP,
+  SIDC15_CODING_SCHEME_SET,
+  SIDC15_CODING_SCHEMES,
+  SIDC15_ECHELON_MAP,
+  SIDC15_FIELD_SPANS,
+  SIDC15_HQ_TF_DUMMY_MAP,
+  SIDC15_LENGTH,
+  SIDC15_MOBILITY_AND_TOWED_MAP,
+  SIDC15_SIGINT_DIMENSION_SYMBOL_SET,
+  SIDC15_STATUS_MAP,
+  SIDC15_WARFIGHTING_DIMENSION_SYMBOL_SET,
+  SIDC15_WEATHER_CATEGORY_SYMBOL_SET,
+  type Sidc15AffiliationMapping,
+} from './constants.js';
+export { isSidc15, normalizeSidc, sidc15To20 } from './convert.js';
+export {
+  normalizeFunctionIdPrefix,
+  type ResolvedFunctionMapping,
+  resolveDefaultSymbolSet,
+  resolveSidc15FunctionMapping,
+  SIDC15_FUNCTION_MAPPINGS,
+  type Sidc15FunctionMapping,
+} from './mappings.js';
+export type {
+  NormalizeSidcError,
+  NormalizeSidcOptions,
+  NormalizeSidcResult,
+  NormalizeSidcSourceFormat,
+  Sidc15CodingScheme,
+  Sidc15ConversionError,
+  Sidc15Diagnostic,
+  Sidc15DiagnosticCode,
+  Sidc15ErrorCode,
+  Sidc15FieldName,
+  Sidc15To20Options,
+  Sidc15To20Result,
+} from './types.js';
