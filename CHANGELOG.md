@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - Unreleased
+
+Architecture and scope recorded in [ADR-0003](docs/adr/0003-v02-legacy-and-extended-symbol-sets.md).
+
+### Added
+
+- **Legacy 15-Character MIL-STD-2525C Converter (`@mil-std-icons/core/legacy`):** Opt-in, side-effect-free `isSidc15`, `sidc15To20`, and `normalizeSidc` converting legacy 15-character 2525C codes into validated 20-digit MIL-STD-2525D/E & APP-6D/E SIDCs with structured lossy-field diagnostics (dropped Country Code / Order of Battle, approximate entity mappings, coding scheme fallbacks) while remaining 100% tree-shaken out of consumers that do not import `/legacy` (Ticket `011`).
+- **Extended Frame Geometry & Unframed Point Control Measure Engine:** Analytical `FrameContour` and renderer support for Space (`05`) capped open-bottom arches with top-cap clearances, Activities (`40`) ground frames with MIL-STD top-corner ticks, Cyberspace (`60`) ground frames, and unframed Point Control Measures (`25`) with affiliation fills/strokes, dark-map halos (`data-layer="control-measure-halo"`), Planned/Anticipated dashed styles, automatic `opticalSizing` (`20px–64px`), `detail` LOD, and custom per-entity geospatial anchors (`'bottom-tip'` / `'center'`) flowing into `computeMapLibreIconOffset()` (Ticket `012`).
+- **4 New Tree-Shakeable Symbol Sets & `@mil-std-icons/core/sets/all` Barrel:** Expanded catalog from 7 sets (140 entities, 103 modifiers) to **11 sets (224 curated entities, 138 Sector 1/2 modifiers)** while keeping `@mil-std-icons/core/sets/core` strictly backwards-compatible at 7 sets (Tickets `013`–`014`):
+  - `@mil-std-icons/core/sets/space` (`05` Space — 17 curated entities, 13 Sector 1/2 modifiers)
+  - `@mil-std-icons/core/sets/control-measures` (`25` Point Control Measures — 35 unframed point tactical graphics with explicit `'bottom-tip'` / `'center'` geospatial anchors)
+  - `@mil-std-icons/core/sets/activities` (`40` Activities — 18 curated entities, 12 Sector 1/2 modifiers)
+  - `@mil-std-icons/core/sets/cyberspace` (`60` Cyberspace — 14 curated entities, 10 Sector 1/2 modifiers)
+  - `@mil-std-icons/core/sets/all` (`allSymbolSets` exporting all 11 sets)
+- **Extended Cursor on Target (CoT) Bridge (`@mil-std-icons/core/cot`):** Bidirectional `cotToSidc` / `sidcToCot` and `renderCotSymbol` mappings for Space (`a-*-P-*`), Point Control Measures (`a-*-G-G-*`), Activities (`a-*-O-*`), and Cyberspace (`a-*-C-*` / `a-*-G-U-C-Y-*`) without regressing v0.1 markers or tree-shaking (Ticket `014`).
+- **Playground v0.2 Upgrade & Expanded Playwright E2E Verification:** Added 15-character MIL-STD-2525C auto-normalization with structured lossy-field diagnostics banner and one-click Apply in the Composer, 11-set filtering across the 236-item Symbol Catalog and 31-specimen Multi-Scale Readability Lab, and unframed Point Control Measure (`25`) + extended-set markers in the offline MapLibre GL smoke demo with verified `'bottom-tip'` vs. `'center'` anchor offsets (Ticket `015`).
+
 ## [0.1.0] - 2026-12-20
 
 ### Added
@@ -21,4 +38,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Interactive Playground & Automated Verification:** Offline-capable Vite playground (`apps/playground`) with symbol catalog, SIDC/CoT composer, 4-theme & surface switcher, Multi-Scale Readability Lab (`20px–64px`), MapLibre GL smoke demo, and Vitest + Playwright visual/contrast E2E test suites.
 - **Open-Source & npm Release Infrastructure:** Dual licensing (`MIT OR Apache-2.0`), community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`), GitHub issue/PR templates, npm release workflow (`.github/workflows/release.yml`), and release playbook (`docs/releasing.md`).
 
+[0.2.0]: https://github.com/bmullis/mil-std-icons/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/bmullis/mil-std-icons/releases/tag/v0.1.0

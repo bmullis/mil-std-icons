@@ -1,6 +1,5 @@
 import {
   buildSidc,
-  type CoreSymbolSet,
   createSymbolRegistry,
   type IconRegistry,
   SIDC_AMPLIFIER_LABELS,
@@ -25,7 +24,28 @@ import {
   listCotTacticalMarkers,
   sidcToCot,
 } from '@mil-std-icons/core/cot';
-import { coreSymbolSets } from '@mil-std-icons/core/sets/core';
+import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+
+export type PlaygroundSymbolSet =
+  '01' | '02' | '05' | '10' | '15' | '20' | '25' | '30' | '35' | '40' | '60';
+
+const PLAYGROUND_SYMBOL_SET_CODES = new Set<string>([
+  '01',
+  '02',
+  '05',
+  '10',
+  '15',
+  '20',
+  '25',
+  '30',
+  '35',
+  '40',
+  '60',
+]);
+
+export function isPlaygroundSymbolSet(code: string): code is PlaygroundSymbolSet {
+  return PLAYGROUND_SYMBOL_SET_CODES.has(code);
+}
 
 export type DisplaySurface = 'light' | 'dark' | 'low-light-toc';
 
@@ -122,14 +142,16 @@ export const THEME_MODE_OPTIONS: readonly { readonly id: ThemeMode; readonly lab
   { id: 'css-vars', label: 'CSS Vars' },
 ];
 
-export const coreRegistry: IconRegistry = createSymbolRegistry(coreSymbolSets);
+export const ALL_SET_LIST: readonly SymbolSetDefinition[] = [...allSymbolSets].sort((a, b) =>
+  a.code.localeCompare(b.code),
+);
 
-export const CORE_SET_LIST: readonly SymbolSetDefinition[] = coreSymbolSets;
+export const allRegistry: IconRegistry = createSymbolRegistry(allSymbolSets);
 
 export interface MilStdCatalogItem {
   readonly kind: 'mil-std';
   readonly id: string;
-  readonly symbolSet: CoreSymbolSet;
+  readonly symbolSet: PlaygroundSymbolSet;
   readonly symbolSetName: string;
   readonly entityCode: string;
   readonly name: string;
@@ -147,7 +169,7 @@ export interface CotMarkerCatalogItem {
 
 export type CatalogItem = MilStdCatalogItem | CotMarkerCatalogItem;
 
-export type CatalogFilterId = 'all' | CoreSymbolSet | 'cot';
+export type CatalogFilterId = 'all' | PlaygroundSymbolSet | 'cot';
 
 export interface CatalogFilterPill {
   readonly id: CatalogFilterId;
@@ -157,13 +179,13 @@ export interface CatalogFilterPill {
 
 const milStdItems: MilStdCatalogItem[] = [];
 
-for (const setDef of coreSymbolSets) {
+for (const setDef of ALL_SET_LIST) {
   const entities = setDef.entities ?? {};
   for (const entity of Object.values(entities)) {
     milStdItems.push({
       kind: 'mil-std',
       id: `${setDef.code}:${entity.code}`,
-      symbolSet: setDef.code as CoreSymbolSet,
+      symbolSet: setDef.code as PlaygroundSymbolSet,
       symbolSetName: setDef.name,
       entityCode: entity.code,
       name: entity.name,
@@ -189,28 +211,32 @@ export const ALL_CATALOG_ITEMS: readonly CatalogItem[] = [
   ...COT_MARKER_CATALOG_ITEMS,
 ];
 
-const SET_SHORT_LABELS: Readonly<Record<CoreSymbolSet, string>> = {
+export const SET_SHORT_LABELS: Readonly<Record<PlaygroundSymbolSet, string>> = {
   '01': '01 Air',
   '02': '02 Air Missile',
+  '05': '05 Space',
   '10': '10 Land Unit',
   '15': '15 Land Equipment',
   '20': '20 Installations',
+  '25': '25 Control Measures',
   '30': '30 Sea Surface',
   '35': '35 Subsurface',
+  '40': '40 Activities',
+  '60': '60 Cyberspace',
 };
 
 export const CATALOG_FILTER_PILLS: readonly CatalogFilterPill[] = [
   { id: 'all', label: 'All', count: ALL_CATALOG_ITEMS.length },
-  ...coreSymbolSets.map((setDef) => ({
-    id: setDef.code as CoreSymbolSet,
-    label: SET_SHORT_LABELS[setDef.code as CoreSymbolSet],
+  ...ALL_SET_LIST.map((setDef) => ({
+    id: setDef.code as PlaygroundSymbolSet,
+    label: SET_SHORT_LABELS[setDef.code as PlaygroundSymbolSet],
     count: Object.keys(setDef.entities ?? {}).length,
   })),
   { id: 'cot', label: 'CoT Markers', count: COT_MARKER_CATALOG_ITEMS.length },
 ];
 
 export function buildCatalogSidc(
-  symbolSet: CoreSymbolSet,
+  symbolSet: PlaygroundSymbolSet,
   entityCode: string,
   affiliationId: AffiliationPresetId,
 ): string {
@@ -229,9 +255,9 @@ export function getCanonicalCotForSidc(sidc: string): string | undefined {
 }
 
 export function getEntitiesForSet(
-  symbolSet: CoreSymbolSet,
+  symbolSet: PlaygroundSymbolSet,
 ): readonly { readonly code: string; readonly name: string }[] {
-  const setDef = coreSymbolSets.find((s) => s.code === symbolSet);
+  const setDef = ALL_SET_LIST.find((s) => s.code === symbolSet);
   if (!setDef?.entities) {
     return [];
   }
@@ -251,10 +277,10 @@ export const STANDARD_IDENTITY_OPTIONS: readonly {
 }));
 
 export const SYMBOL_SET_OPTIONS: readonly {
-  readonly value: CoreSymbolSet;
+  readonly value: PlaygroundSymbolSet;
   readonly label: string;
-}[] = coreSymbolSets.map((setDef) => ({
-  value: setDef.code as CoreSymbolSet,
+}[] = ALL_SET_LIST.map((setDef) => ({
+  value: setDef.code as PlaygroundSymbolSet,
   label: `${setDef.code} — ${setDef.name}`,
 }));
 
@@ -334,10 +360,28 @@ export const AMPLIFIER_OPTION_GROUPS: readonly AmplifierOptionGroup[] = [
   },
 ];
 
+export const SIDC20_QUICK_EXAMPLES: readonly { readonly code: string; readonly label: string }[] = [
+  { code: '10031000001211000000', label: 'Friendly Infantry (10)' },
+  { code: '10030500001102000000', label: 'Friendly Satellite (05)' },
+  { code: '10032500001303000000', label: 'Checkpoint Pin (25)' },
+  { code: '10064000001102000000', label: 'Hostile IED Activity (40)' },
+  { code: '10036000001101000000', label: 'Defensive Cyber (60)' },
+];
+
+export const SIDC15_QUICK_EXAMPLES: readonly { readonly code: string; readonly label: string }[] = [
+  { code: 'SFGPUCI---E-USG', label: 'Friendly Infantry TF (US / OB diagnostics)' },
+  { code: 'SFPPS----------', label: 'Friendly Satellite (05 Space)' },
+  { code: 'GFGPGPPK-------', label: 'Friendly Checkpoint (25 Control Measure)' },
+  { code: 'OFVPB----------', label: 'Bombing / IED Incident (40 Activities)' },
+  { code: 'SHAPMHA--------', label: 'Hostile Attack Helo (01 Air + Mod1)' },
+];
+
 export const COT_QUICK_EXAMPLES: readonly { readonly code: string; readonly label: string }[] = [
   { code: 'a-f-G-U-C-I', label: 'Friendly Infantry' },
   { code: 'a-h-A-M-F-Q', label: 'Hostile UAV/Drone' },
-  { code: 'a-n-S', label: 'Neutral Sea Surface' },
+  { code: 'a-f-P-S', label: 'Friendly Satellite' },
+  { code: 'a-f-G-G-G-P-L-Z', label: 'Landing Zone (25)' },
+  { code: 'a-h-C-T-A', label: 'Hostile Threat Actor (60)' },
   { code: 'b-a-o-tbl', label: '911 Emergency Alert' },
   { code: 'b-m-p-w', label: 'Waypoint Pin' },
   { code: 'b-r-f-h-c', label: 'MEDEVAC Request' },

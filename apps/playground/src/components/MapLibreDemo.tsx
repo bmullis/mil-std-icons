@@ -1,6 +1,10 @@
 import type { ThemeMode, ThemeName } from '@mil-std-icons/core';
-import { addMilStdImage } from '@mil-std-icons/core/maplibre';
-import { CotSymbol } from '@mil-std-icons/react';
+import {
+  addMilStdImage,
+  computeMapLibreIconOffset,
+  type MapLibreIconOffset,
+} from '@mil-std-icons/core/maplibre';
+import { CotSymbol, TacSymbol } from '@mil-std-icons/react';
 import {
   type ErrorEvent,
   type GeoJSONSource,
@@ -12,7 +16,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
-  coreRegistry,
+  allRegistry,
   type DisplaySurface,
   SURFACE_BY_ID,
   type SurfaceConfig,
@@ -24,59 +28,154 @@ export interface MapLibreDemoProps {
   readonly theme: ThemeName;
   readonly themeMode: ThemeMode;
   readonly surface: DisplaySurface;
+  readonly onSelectMilStd: (sidc: string, label: string) => void;
   readonly onSelectCot: (cotType: string, label: string) => void;
 }
 
-interface DemoMarkerSpec {
+interface CotDemoMarkerSpec {
+  readonly kind: 'cot';
   readonly imageId: string;
   readonly cotType: string;
   readonly label: string;
   readonly role: string;
+  readonly anchorMode: 'center' | 'bottom-tip';
   readonly coordinates: readonly [number, number];
 }
 
+interface SidcDemoMarkerSpec {
+  readonly kind: 'sidc';
+  readonly imageId: string;
+  readonly sidc: string;
+  readonly label: string;
+  readonly role: string;
+  readonly anchorMode: 'center' | 'bottom-tip';
+  readonly coordinates: readonly [number, number];
+}
+
+type DemoMarkerSpec = CotDemoMarkerSpec | SidcDemoMarkerSpec;
+
 const DEMO_MARKERS: readonly DemoMarkerSpec[] = [
+  // ─── Core Tactical Pack & CoT Markers ───────────────────────────────────────
   {
+    kind: 'cot',
     imageId: 'msi-friend-infantry',
     cotType: 'a-f-G-U-C-I',
     label: 'Friendly Infantry',
-    role: 'Atom · Friend',
+    role: 'Atom · Friend (10)',
+    anchorMode: 'center',
     coordinates: [-105.08, 39.77],
   },
   {
+    kind: 'cot',
     imageId: 'msi-hostile-uav',
     cotType: 'a-h-A-M-F-Q',
     label: 'Hostile UAV / Drone',
-    role: 'Atom · Hostile',
+    role: 'Atom · Hostile (01)',
+    anchorMode: 'center',
     coordinates: [-104.92, 39.78],
   },
   {
+    kind: 'cot',
     imageId: 'msi-neutral-sea',
     cotType: 'a-n-S',
     label: 'Neutral Sea Surface',
-    role: 'Atom · Neutral',
+    role: 'Atom · Neutral (30)',
+    anchorMode: 'center',
     coordinates: [-104.94, 39.71],
   },
   {
+    kind: 'cot',
     imageId: 'msi-unknown-ground',
     cotType: 'a-u-G',
     label: 'Unknown Ground',
-    role: 'Atom · Unknown',
+    role: 'Atom · Unknown (10)',
+    anchorMode: 'center',
     coordinates: [-105.07, 39.7],
   },
   {
+    kind: 'cot',
     imageId: 'msi-cot-alert',
     cotType: 'b-a-o-tbl',
     label: '911 / Emergency Alert',
     role: 'CoT Marker · Alert',
+    anchorMode: 'center',
     coordinates: [-104.99, 39.75],
   },
   {
+    kind: 'cot',
     imageId: 'msi-cot-waypoint',
     cotType: 'b-m-p-w',
     label: 'Waypoint',
     role: 'CoT Marker · Waypoint',
+    anchorMode: 'bottom-tip',
     coordinates: [-105.03, 39.73],
+  },
+
+  // ─── v0.2 Unframed Point Control Measures (Set 25) ──────────────────────────
+  {
+    kind: 'sidc',
+    imageId: 'msi-cm-checkpoint',
+    sidc: '10032500001303000000',
+    label: 'Checkpoint (CKP)',
+    role: 'Control Measure · 25',
+    anchorMode: 'bottom-tip',
+    coordinates: [-105.04, 39.79],
+  },
+  {
+    kind: 'sidc',
+    imageId: 'msi-cm-landing-zone',
+    sidc: '10032500002003000000',
+    label: 'Landing Zone (LZ)',
+    role: 'Control Measure · 25',
+    anchorMode: 'bottom-tip',
+    coordinates: [-104.95, 39.755],
+  },
+  {
+    kind: 'sidc',
+    imageId: 'msi-cm-trp',
+    sidc: '10062500002406020000',
+    label: 'Target Reference Point (TRP)',
+    role: 'Control Measure · 25',
+    anchorMode: 'center',
+    coordinates: [-104.89, 39.74],
+  },
+  {
+    kind: 'sidc',
+    imageId: 'msi-cm-medevac-ccp',
+    sidc: '10032500003203000000',
+    label: 'Medevac / Casualty Collection Point',
+    role: 'Control Measure · 25',
+    anchorMode: 'bottom-tip',
+    coordinates: [-105.01, 39.685],
+  },
+
+  // ─── v0.2 Extended Sets: Space (05), Activities (40), Cyberspace (60) ──────
+  {
+    kind: 'sidc',
+    imageId: 'msi-space-satellite',
+    sidc: '10030500001102000000',
+    label: 'Satellite (Space)',
+    role: 'Space · 05',
+    anchorMode: 'center',
+    coordinates: [-105.11, 39.8],
+  },
+  {
+    kind: 'sidc',
+    imageId: 'msi-activity-ied',
+    sidc: '10064000001102000000',
+    label: 'Bombing / IED Explosion',
+    role: 'Activities · 40',
+    anchorMode: 'center',
+    coordinates: [-104.96, 39.675],
+  },
+  {
+    kind: 'sidc',
+    imageId: 'msi-cyber-dco',
+    sidc: '10036000001101000000',
+    label: 'Defensive Cyber Operations',
+    role: 'Cyberspace · 60',
+    anchorMode: 'center',
+    coordinates: [-105.11, 39.735],
   },
 ] as const;
 
@@ -102,7 +201,7 @@ interface PointFeature {
   readonly type: 'Feature';
   readonly properties: {
     readonly imageId: string;
-    readonly cotType: string;
+    readonly code: string;
     readonly label: string;
     readonly iconOffset: [number, number];
   };
@@ -236,6 +335,18 @@ function buildOfflineStyle(surfaceConfig: SurfaceConfig): StyleSpecification {
         },
       },
       {
+        id: 'tactical-unit-anchors',
+        type: 'circle',
+        source: 'tactical-units',
+        paint: {
+          'circle-radius': 3,
+          'circle-color': '#38bdf8',
+          'circle-stroke-color': surfaceConfig.background,
+          'circle-stroke-width': 1.5,
+          'circle-opacity': 0.9,
+        },
+      },
+      {
         id: 'tactical-unit-symbols',
         type: 'symbol',
         source: 'tactical-units',
@@ -255,6 +366,7 @@ export function MapLibreDemo({
   theme,
   themeMode,
   surface,
+  onSelectMilStd,
   onSelectCot,
 }: MapLibreDemoProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -266,6 +378,9 @@ export function MapLibreDemo({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [registeredCount, setRegisteredCount] = useState(0);
   const [registeredTheme, setRegisteredTheme] = useState<ThemeName>(theme);
+  const [registeredOffsets, setRegisteredOffsets] = useState<
+    Readonly<Record<string, MapLibreIconOffset>>
+  >({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Mount MapLibre GL once with an inline 100% offline vector style.
@@ -287,7 +402,7 @@ export function MapLibreDemo({
         container,
         style: buildOfflineStyle(SURFACE_BY_ID[initialSurfaceRef.current]),
         center: [-105.0, 39.74],
-        zoom: 10.6,
+        zoom: 10.4,
         attributionControl: false,
       });
     } catch (error) {
@@ -319,7 +434,7 @@ export function MapLibreDemo({
     };
   }, []);
 
-  // Register or update all 6 tactical symbols via addMilStdImage whenever the map loads or theme changes.
+  // Register or update all 13 tactical symbols via addMilStdImage & computeMapLibreIconOffset whenever map loads or theme changes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded || !loadedRef.current) {
@@ -335,31 +450,34 @@ export function MapLibreDemo({
       }
 
       const features: PointFeature[] = [];
+      const nextOffsets: Record<string, MapLibreIconOffset> = {};
       let count = 0;
 
       for (const marker of DEMO_MARKERS) {
-        const result = await addMilStdImage(
-          activeMap,
-          marker.imageId,
-          { cotType: marker.cotType },
-          {
-            theme,
-            size: 48,
-            registry: coreRegistry,
-            overwrite: true,
-          },
-        );
+        const symbolInput = marker.kind === 'cot' ? { cotType: marker.cotType } : marker.sidc;
+        const result = await addMilStdImage(activeMap, marker.imageId, symbolInput, {
+          theme,
+          size: 48,
+          registry: allRegistry,
+          overwrite: true,
+        });
         if (cancelled) {
           return;
         }
+        const computedOffset = computeMapLibreIconOffset(
+          result.rendered.width,
+          result.rendered.height,
+          result.rendered.anchor,
+        );
+        nextOffsets[marker.imageId] = computedOffset;
         count += 1;
         features.push({
           type: 'Feature',
           properties: {
             imageId: marker.imageId,
-            cotType: marker.cotType,
+            code: marker.kind === 'cot' ? marker.cotType : marker.sidc,
             label: marker.label,
-            iconOffset: [result.iconOffset[0], result.iconOffset[1]],
+            iconOffset: [computedOffset[0], computedOffset[1]],
           },
           geometry: {
             type: 'Point',
@@ -380,6 +498,7 @@ export function MapLibreDemo({
       activeMap.triggerRepaint();
 
       setRegisteredCount(count);
+      setRegisteredOffsets(nextOffsets);
       setRegisteredTheme(theme);
       setStatus('ready');
     }
@@ -415,6 +534,9 @@ export function MapLibreDemo({
     if (map.getLayer('tactical-ao-outline')) {
       map.setPaintProperty('tactical-ao-outline', 'line-color', config.aoStroke);
     }
+    if (map.getLayer('tactical-unit-anchors')) {
+      map.setPaintProperty('tactical-unit-anchors', 'circle-stroke-color', config.background);
+    }
     map.triggerRepaint();
   }, [mapLoaded, surface]);
 
@@ -433,9 +555,12 @@ export function MapLibreDemo({
           <h2 id="maplibre-heading">Offline-Safe MapLibre GL Smoke Demo</h2>
           <p className="panel-subtitle">
             Real <code>maplibre-gl</code> canvas running on an inline synthetic GeoJSON tactical
-            grid (zero external tiles or API keys). All 6 markers are rasterized and registered via{' '}
-            <code>addMilStdImage</code> from <code>@mil-std-icons/core/maplibre</code> with live
-            theme re-registration (<code>overwrite: true</code>).
+            grid (zero external tiles or API keys). All {DEMO_MARKERS.length} markers — including
+            unframed Point Control Measures (<code>25</code>) plus Space (<code>05</code>),
+            Activities (<code>40</code>), and Cyberspace (<code>60</code>) — are rasterized via{' '}
+            <code>addMilStdImage</code> and anchored via <code>computeMapLibreIconOffset()</code>{' '}
+            (cyan dots mark exact coordinates for <code>bottom-tip</code> vs <code>center</code>{' '}
+            alignment).
           </p>
         </div>
 
@@ -470,37 +595,68 @@ export function MapLibreDemo({
         />
 
         <div className="maplibre-legend">
-          <h3>Registered Map Symbols</h3>
+          <h3>Registered Map Symbols ({DEMO_MARKERS.length})</h3>
           <p className="legend-hint">
-            Rasterized in resolved mode for WebGL textures. Click any item to load into Composer.
+            Rasterized in resolved mode for WebGL textures with dark-map halos. Click any item to
+            load into Composer.
           </p>
-          <ul className="legend-list">
-            {DEMO_MARKERS.map((marker) => (
-              <li key={marker.imageId}>
-                <button
-                  type="button"
-                  className="legend-item"
-                  data-surface={surface}
-                  onClick={() => onSelectCot(marker.cotType, marker.label)}
-                >
-                  <span className="legend-item__icon" data-surface={surface}>
-                    <CotSymbol
-                      cotType={marker.cotType}
-                      size={36}
-                      theme={theme}
-                      themeMode={themeMode}
-                      registry={coreRegistry}
-                    />
-                  </span>
-                  <span className="legend-item__text">
-                    <span className="legend-item__name">{marker.label}</span>
-                    <span className="legend-item__meta">
-                      <code>{marker.cotType}</code> · {marker.role}
+          <ul className="legend-list" data-testid="maplibre-legend-list">
+            {DEMO_MARKERS.map((marker) => {
+              const offset = registeredOffsets[marker.imageId];
+              const code = marker.kind === 'cot' ? marker.cotType : marker.sidc;
+              return (
+                <li key={marker.imageId}>
+                  <button
+                    type="button"
+                    className="legend-item"
+                    data-surface={surface}
+                    data-testid={`maplibre-legend-${marker.imageId}`}
+                    data-anchor-mode={marker.anchorMode}
+                    data-icon-offset-x={offset !== undefined ? String(offset[0]) : undefined}
+                    data-icon-offset-y={offset !== undefined ? String(offset[1]) : undefined}
+                    onClick={() => {
+                      if (marker.kind === 'cot') {
+                        onSelectCot(marker.cotType, marker.label);
+                      } else {
+                        onSelectMilStd(marker.sidc, marker.label);
+                      }
+                    }}
+                  >
+                    <span className="legend-item__icon" data-surface={surface}>
+                      {marker.kind === 'cot' ? (
+                        <CotSymbol
+                          cotType={marker.cotType}
+                          size={36}
+                          theme={theme}
+                          themeMode={themeMode}
+                          idPrefix={`map-${marker.imageId}`}
+                          registry={allRegistry}
+                        />
+                      ) : (
+                        <TacSymbol
+                          sidc={marker.sidc}
+                          size={36}
+                          theme={theme}
+                          themeMode={themeMode}
+                          idPrefix={`map-${marker.imageId}`}
+                          registry={allRegistry}
+                        />
+                      )}
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span className="legend-item__text">
+                      <span className="legend-item__name">{marker.label}</span>
+                      <span className="legend-item__meta">
+                        <code>{code}</code> · {marker.role}
+                      </span>
+                      <span className="legend-item__anchor">
+                        Anchor: <code>{marker.anchorMode}</code>
+                        {offset !== undefined ? ` · offset [${offset[0]}, ${offset[1]}]` : ''}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </div>

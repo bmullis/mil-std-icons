@@ -5,13 +5,16 @@ import {
   AFFILIATION_PRESETS,
   type AffiliationPresetId,
   ALL_CATALOG_ITEMS,
+  ALL_SET_LIST,
+  allRegistry,
   buildCatalogSidc,
   CATALOG_FILTER_PILLS,
   type CatalogFilterId,
   type CatalogItem,
-  coreRegistry,
+  COT_MARKER_CATALOG_ITEMS,
   type DisplaySurface,
   getCanonicalCotForSidc,
+  MIL_STD_CATALOG_ITEMS,
 } from '../catalog-data.js';
 
 export interface SymbolCatalogProps {
@@ -101,8 +104,10 @@ export const SymbolCatalog = memo(function SymbolCatalog({
         <div>
           <h2 id="catalog-heading">Symbol Catalog</h2>
           <p className="panel-subtitle">
-            All 7 Core Tactical Pack Symbol Sets (140 curated entities) and 12 CoT non-atom Tactical
-            Markers. Click any card to load it into the Composer.
+            All {ALL_SET_LIST.length} MIL-STD-2525D/E Symbol Sets ({MIL_STD_CATALOG_ITEMS.length}{' '}
+            curated entities across Core Tactical Pack + Space, Control Measures, Activities, and
+            Cyberspace) and {COT_MARKER_CATALOG_ITEMS.length} CoT non-atom Tactical Markers. Click
+            any card to load it into the Composer.
           </p>
         </div>
         <div className="catalog-summary" data-testid="catalog-count" aria-live="polite">
@@ -120,7 +125,7 @@ export const SymbolCatalog = memo(function SymbolCatalog({
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Name, entity code (121100), set (10), or CoT (b-a-o-tbl)…"
+            placeholder="Name, entity code (121100), set (05, 25, 40, 60), or CoT (b-a-o-tbl)…"
             autoComplete="off"
           />
         </div>
@@ -180,6 +185,7 @@ export const SymbolCatalog = memo(function SymbolCatalog({
           {filteredEntries.map((entry) => {
             const { item, sidc, cotType, badgeLabel } = entry;
             const isSelected = selectedKey === item.id;
+            const idPrefix = `cat-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
             return (
               <button
                 key={item.id}
@@ -206,7 +212,8 @@ export const SymbolCatalog = memo(function SymbolCatalog({
                       size={56}
                       theme={theme}
                       themeMode={themeMode}
-                      registry={coreRegistry}
+                      idPrefix={idPrefix}
+                      registry={allRegistry}
                     />
                   ) : (
                     <CotSymbol
@@ -214,7 +221,8 @@ export const SymbolCatalog = memo(function SymbolCatalog({
                       size={56}
                       theme={theme}
                       themeMode={themeMode}
-                      registry={coreRegistry}
+                      idPrefix={idPrefix}
+                      registry={allRegistry}
                     />
                   )}
                 </span>
