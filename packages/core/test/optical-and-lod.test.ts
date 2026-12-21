@@ -20,14 +20,23 @@ import {
   SIDC_HQ_TASK_FORCE_DUMMY,
   SIDC_STANDARD_IDENTITIES,
   SIDC_STATUSES,
+  SIDC_SYMBOL_SETS,
   type SvgChildNode,
   type SvgDocument,
   type SvgElementNode,
   type SymbolSetDefinition,
+  svgPath,
   THEME_NAMES,
   type ViewBox,
 } from '../src/index.js';
 import { coreSymbolSets, landUnitSymbolSet } from '../src/sets/core.js';
+import {
+  entity,
+  mod1Label,
+  mod2Label,
+  unframedFill,
+  unframedHaloStroke,
+} from '../src/sets-helpers.js';
 
 function findElementsByAttr(
   node: SvgChildNode,
@@ -666,5 +675,137 @@ describe('Opt-In Detail LOD (detail: full | auto | compact)', () => {
     expect(() =>
       renderSymbol(INFANTRY_SIDC, { opticalSizing: 'yes' as unknown as boolean }),
     ).toThrow(RangeError);
+  });
+
+  it('applies opticalSizing (20px–64px) and detail LOD cleanly to Space (05), Activities (40), Cyberspace (60), and unframed Control Measures (25)', () => {
+    const mockControlMeasures: SymbolSetDefinition = {
+      code: '25',
+      id: 'cm-optical-test',
+      name: 'Control Measures Optical Test',
+      entities: {
+        '130100': entity(
+          '130100',
+          'Checkpoint',
+          (ctx) => {
+            const d = 'M 100 54 L 134 100 L 100 155 L 66 100 Z';
+            const halo = unframedHaloStroke(ctx);
+            return [
+              ...(halo !== undefined ? [svgPath(d, halo)] : []),
+              svgPath(d, unframedFill(ctx)),
+            ];
+          },
+          { layout: 'unframed', anchor: 'bottom-tip' },
+        ),
+      },
+      modifiers1: {
+        '01': mod1Label('01', 'Alpha', 'A'),
+      },
+      modifiers2: {
+        '01': mod2Label('01', 'Bravo', 'B'),
+      },
+    };
+
+    // 1. Optical sizing on unframed Control Measures (fallback + registered) across 20px–64px
+    const cmFallbackSidc = buildSidc({
+      symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+      standardIdentity: SIDC_STANDARD_IDENTITIES.HOSTILE,
+      status: SIDC_STATUSES.PLANNED_ANTICIPATED_SUSPECT,
+    });
+    const cmEntitySidc = buildSidc({
+      context: SIDC_CONTEXTS.EXERCISE,
+      symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+      standardIdentity: SIDC_STANDARD_IDENTITIES.FRIEND,
+      status: SIDC_STATUSES.PRESENT_DAMAGED,
+      hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.TASK_FORCE_HEADQUARTERS,
+      amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+      entityCode: '130100',
+      modifier1: '01',
+      modifier2: '01',
+    });
+
+    for (const size of [20, 24, 32, 48, 64] as const) {
+      const scale = size / BASE_NOMINAL_SIZE;
+
+      const fb = renderSymbol(cmFallbackSidc, { size, theme: 'low-light' });
+      assertGeometryInsideViewBox(fb.ast, fb.viewBox);
+      const fbHalo = findElementsByAttr(fb.ast, 'data-layer', 'control-measure-halo')[0];
+      expect(fbHalo).toBeDefined();
+      const fbGroup = findElementsByAttr(fb.ast, 'data-layer', 'control-measure-fallback')[0];
+      const fbPaths = fbGroup?.children?.filter(
+        (c): c is SvgElementNode =>
+          c.kind === 'element' && c.tag === 'path' && c.attrs?.stroke !== '#0B0F14',
+      );
+      const fgStroke = getStrokeWidthNumber(fbPaths?.[0]);
+      expect(fgStroke * scale, `CM fallback stroke at ${size}px`).toBeGreaterThanOrEqual(1.25);
+
+      const reg = renderSymbol(cmEntitySidc, {
+        size,
+        theme: 'high-contrast',
+        sets: [mockControlMeasures],
+      });
+      assertGeometryInsideViewBox(reg.ast, reg.viewBox);
+    }
+
+    // Optical sizing converges identically to opticalSizing: false at 64px for unframed Control Measures
+    const cmOn64 = renderSymbol(cmEntitySidc, {
+      size: 64,
+      theme: 'low-light',
+      sets: [mockControlMeasures],
+    });
+    const cmOff64 = renderSymbol(cmEntitySidc, {
+      size: 64,
+      theme: 'low-light',
+      opticalSizing: false,
+      sets: [mockControlMeasures],
+    });
+    expect(cmOn64.svg).toBe(cmOff64.svg);
+
+    // 2. Detail LOD on unframed Control Measures ('full' vs 'auto' vs 'compact')
+    const cmAuto20 = renderSymbol(cmEntitySidc, {
+      size: 20,
+      detail: 'auto',
+      sets: [mockControlMeasures],
+    });
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'main-icon')).toHaveLength(1);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'modifier-1')).toHaveLength(0);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'modifier-2')).toHaveLength(0);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'task-force-bracket')).toHaveLength(0);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'amplifier-upper')).toHaveLength(0);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'status-bar')).toHaveLength(1);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'hq-staff')).toHaveLength(1);
+    expect(findElementsByAttr(cmAuto20.ast, 'data-layer', 'context-badge')).toHaveLength(1);
+    expect(cmAuto20.ariaLabel).toBe(cmOn64.ariaLabel);
+
+    const cmCompact64 = renderSymbol(cmEntitySidc, {
+      size: 64,
+      detail: 'compact',
+      sets: [mockControlMeasures],
+    });
+    expect(findElementsByAttr(cmCompact64.ast, 'data-layer', 'main-icon')).toHaveLength(1);
+    expect(findElementsByAttr(cmCompact64.ast, 'data-layer', 'modifier-1')).toHaveLength(0);
+    expect(findElementsByAttr(cmCompact64.ast, 'data-layer', 'task-force-bracket')).toHaveLength(0);
+    expect(cmCompact64.ariaLabel).toBe(cmOn64.ariaLabel);
+
+    // 3. Space (05), Activities (40), Cyberspace (60) stay unclipped across all 4 themes & 20px–64px
+    for (const symbolSet of [
+      SIDC_SYMBOL_SETS.SPACE,
+      SIDC_SYMBOL_SETS.ACTIVITY,
+      SIDC_SYMBOL_SETS.CYBERSPACE,
+    ] as const) {
+      for (const standardIdentity of ['1', '3', '4', '6'] as const) {
+        const sidc = buildSidc({
+          context: SIDC_CONTEXTS.EXERCISE,
+          symbolSet,
+          standardIdentity,
+          status: SIDC_STATUSES.PRESENT_DAMAGED,
+        });
+        for (const theme of THEME_NAMES) {
+          for (const size of [20, 32, 64] as const) {
+            const res = renderSymbol(sidc, { size, theme });
+            assertGeometryInsideViewBox(res.ast, res.viewBox);
+          }
+        }
+      }
+    }
   });
 });

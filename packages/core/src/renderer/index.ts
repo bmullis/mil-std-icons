@@ -5,14 +5,16 @@ export {
   type ExteriorCompositionResult,
   resolveContextBadge,
 } from './amplifiers.js';
-export { resolveFrameContour } from './contours.js';
+export { resolveFrameContour, SPACE_CAP_Y } from './contours.js';
 export {
   type BattleDimension,
   buildFrameClipPathId,
   buildFrameGeometry,
+  FRAME_DASH_ARRAY,
   type FrameGeometry,
   type InstallationBarRect,
   type RenderFrameLayerOptions,
+  renderControlMeasureFallbackNodes,
   renderFrameNodes,
   resolveBattleDimension,
   resolveIdentityPresentation,
@@ -32,7 +34,9 @@ export {
   FRAME_SAFE_ZONE,
   type FrameContour,
   type FrameSafeZone,
+  type MeasuredSvgBounds,
   type MutableBoundingBox,
+  measureSvgNodesBounds,
   type Point2D,
   padBBox,
   type SafeZoneRegion,

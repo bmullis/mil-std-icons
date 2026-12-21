@@ -1,10 +1,12 @@
 import type {
+  EntityAnchor,
   EntityIconDefinition,
   IconGraphic,
   IconLayout,
   IconRenderContext,
   ModifierIconDefinition,
 } from './registry/types.js';
+import { FRAME_DASH_ARRAY } from './renderer/frames.js';
 import { BASE_CENTER_X, BASE_CENTER_Y } from './renderer/geometry.js';
 import {
   resolveOpticalFineStrokeWidth,
@@ -324,10 +326,64 @@ export function fullFrameWave(
   return svgPath(segments.join(' '), stroke);
 }
 
-/** Optional placement and clipping metadata for `entity()`. */
+/** Stroke attributes for unframed point Control Measure line/open graphics with Planned dashed support. */
+export function unframedStroke(ctx: IconRenderContext, scale = 1): SvgAttributes {
+  const strokeWidth =
+    scale === 1 ? ctx.tokens.strokeWidth : resolveOpticalIconStrokeWidth(ctx.tokens, scale);
+  return {
+    fill: 'none',
+    stroke: ctx.tokens.frameStroke,
+    'stroke-width': strokeWidth,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    ...(ctx.frame.dashed ? { 'stroke-dasharray': FRAME_DASH_ARRAY } : {}),
+  };
+}
+
+/** Filled & stroked attributes for unframed point Control Measure closed graphics respecting `options.fill` and Planned dashes. */
+export function unframedFill(ctx: IconRenderContext, scale = 1): SvgAttributes {
+  const showFill = ctx.fill !== false;
+  const effectiveFill = showFill ? ctx.tokens.frameFill : 'none';
+  const fillOpacity =
+    showFill && ctx.tokens.frameFill !== 'none' && ctx.tokens.fillOpacity < 1
+      ? ctx.tokens.fillOpacity
+      : undefined;
+  const strokeWidth =
+    scale === 1 ? ctx.tokens.strokeWidth : resolveOpticalIconStrokeWidth(ctx.tokens, scale);
+  return {
+    fill: effectiveFill,
+    ...(fillOpacity !== undefined ? { 'fill-opacity': fillOpacity } : {}),
+    stroke: ctx.tokens.frameStroke,
+    'stroke-width': strokeWidth,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    ...(ctx.frame.dashed ? { 'stroke-dasharray': FRAME_DASH_ARRAY } : {}),
+  };
+}
+
+/** Halo underlay attributes for an unframed point Control Measure graphic (`undefined` when `tokens.haloWidth === 0`). */
+export function unframedHaloStroke(ctx: IconRenderContext, scale = 1): SvgAttributes | undefined {
+  if (ctx.tokens.haloWidth <= 0) {
+    return undefined;
+  }
+  const strokeWidth =
+    scale === 1 ? ctx.tokens.strokeWidth : resolveOpticalIconStrokeWidth(ctx.tokens, scale);
+  return {
+    fill: 'none',
+    stroke: ctx.tokens.haloColor,
+    'stroke-width': roundCoord(strokeWidth + ctx.tokens.haloWidth * 2),
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    ...(ctx.frame.dashed ? { 'stroke-dasharray': FRAME_DASH_ARRAY } : {}),
+    'data-layer': 'control-measure-halo',
+  };
+}
+
+/** Optional placement, clipping, and geospatial anchor metadata for `entity()`. */
 export interface EntityDefinitionOptions {
   readonly layout?: IconLayout;
   readonly clipToFrame?: boolean;
+  readonly anchor?: EntityAnchor;
 }
 
 /** Defines an immutable `EntityIconDefinition` entry. */
@@ -346,6 +402,7 @@ export function entity(
     render,
     ...(options.layout !== undefined ? { layout: options.layout } : {}),
     ...(options.clipToFrame !== undefined ? { clipToFrame: options.clipToFrame } : {}),
+    ...(options.anchor !== undefined ? { anchor: options.anchor } : {}),
   };
 }
 

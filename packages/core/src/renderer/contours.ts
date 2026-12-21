@@ -66,6 +66,20 @@ const AIR_UNKNOWN_LEFT_MIN_X = evalCubicCoord(
   AIR_UNKNOWN_LEFT_XMIN_T,
 );
 
+/** Bottom edge of the solid MIL-STD-2525D/E Space interior top cap (`5.0u` above Sector 1 `y = 58`). */
+export const SPACE_CAP_Y = 53 as const;
+
+// Exact parameter t0 on AIR_UNKNOWN_TOP_BEZIER where y(t) = 68 - 102 * t * (1 - t) = 53:
+// t * (1 - t) = 15 / 102 = 5 / 34 => t0 = (1 - sqrt(7 / 17)) / 2
+const SPACE_UNKNOWN_CAP_T0 = (1 - Math.sqrt(7 / 17)) / 2;
+const SPACE_UNKNOWN_CAP_LEFT_X = evalCubicCoord(
+  AIR_UNKNOWN_TOP_BEZIER.x0,
+  AIR_UNKNOWN_TOP_BEZIER.x1,
+  AIR_UNKNOWN_TOP_BEZIER.x2,
+  AIR_UNKNOWN_TOP_BEZIER.x3,
+  SPACE_UNKNOWN_CAP_T0,
+);
+
 function assertValidInset(inset: number): void {
   if (typeof inset !== 'number' || !Number.isFinite(inset) || inset < 0) {
     throw new RangeError(`Invalid inset ${String(inset)}: expected a finite number >= 0.`);
@@ -956,6 +970,206 @@ function mirrorContourVertically(source: FrameContour): FrameContour {
   };
 }
 
+function createConvexCappedContour(base: FrameContour, capY: number): FrameContour {
+  const xSpan = (y: number, inset = 0): readonly [number, number] | null => {
+    assertValidInset(inset);
+    if (!Number.isFinite(y) || y < capY + inset - EPS) return null;
+    return base.xSpan(y, inset);
+  };
+
+  const ySpan = (x: number, inset = 0): readonly [number, number] | null => {
+    assertValidInset(inset);
+    if (!Number.isFinite(x)) return null;
+    const span = base.ySpan(x, inset);
+    if (span === null) return null;
+    const yMin = Math.max(span[0], capY + inset);
+    if (yMin > span[1] + EPS) return null;
+    return [yMin, Math.max(yMin, span[1])];
+  };
+
+  const containsPoint = (x: number, y: number, inset = 0): boolean => {
+    assertValidInset(inset);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (y < capY + inset - EPS) return false;
+    return base.containsPoint(x, y, inset);
+  };
+
+  return finalizeContour(
+    {
+      nw: base.nw,
+      ne: base.ne,
+      se: base.se,
+      sw: base.sw,
+      top: { x: BASE_CENTER_X, y: capY },
+      bottom: base.bottom,
+      left: base.left,
+      right: base.right,
+    },
+    xSpan,
+    ySpan,
+    containsPoint,
+  );
+}
+
+function spaceUnknownXSpanZero(y: number): readonly [number, number] | null {
+  if (y < SPACE_CAP_Y - EPS) return null;
+  return airUnknownXSpanZero(y);
+}
+
+function spaceUnknownYSpanZero(x: number): readonly [number, number] | null {
+  const span = airUnknownYSpanZero(x);
+  if (span === null) return null;
+  const yMin = Math.max(span[0], SPACE_CAP_Y);
+  if (yMin > span[1] + EPS) return null;
+  return [yMin, Math.max(yMin, span[1])];
+}
+
+function spaceUnknownBoundaryDistance(x: number, y: number): number {
+  const xLeft = BASE_CENTER_X - Math.abs(x - BASE_CENTER_X);
+  const dLeftWall = distanceToSegment(xLeft, y, 52, 132, 52, 155);
+  const dBottom = distanceToSegment(xLeft, y, 52, 155, 100, 155);
+  const dLeftLobe = distanceToCubicBezier(xLeft, y, AIR_UNKNOWN_LEFT_BEZIER, 0, 1);
+  const dTopLobe = distanceToCubicBezier(xLeft, y, AIR_UNKNOWN_TOP_BEZIER, 0, SPACE_UNKNOWN_CAP_T0);
+  const dCap = distanceToSegment(
+    xLeft,
+    y,
+    SPACE_UNKNOWN_CAP_LEFT_X,
+    SPACE_CAP_Y,
+    BASE_CENTER_X,
+    SPACE_CAP_Y,
+  );
+  return Math.min(dLeftWall, dBottom, dLeftLobe, dTopLobe, dCap);
+}
+
+function createSpaceUnknownContour(): FrameContour {
+  const containsPoint = (x: number, y: number, inset = 0): boolean => {
+    assertValidInset(inset);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const span = spaceUnknownXSpanZero(y);
+    if (span === null || x < span[0] - EPS || x > span[1] + EPS) return false;
+    if (inset === 0) return true;
+    return spaceUnknownBoundaryDistance(x, y) >= inset - EPS;
+  };
+
+  const xSpan = (y: number, inset = 0): readonly [number, number] | null => {
+    assertValidInset(inset);
+    if (!Number.isFinite(y)) return null;
+    const zeroSpan = spaceUnknownXSpanZero(y);
+    if (zeroSpan === null) return null;
+    if (inset === 0) return zeroSpan;
+    if (spaceUnknownBoundaryDistance(BASE_CENTER_X, y) < inset - EPS) return null;
+
+    let lo = 0;
+    let hi = zeroSpan[1] - BASE_CENTER_X;
+    for (let i = 0; i < 52; i += 1) {
+      const mid = (lo + hi) * 0.5;
+      if (spaceUnknownBoundaryDistance(BASE_CENTER_X + mid, y) >= inset) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return [BASE_CENTER_X - lo, BASE_CENTER_X + lo];
+  };
+
+  const ySpan = (x: number, inset = 0): readonly [number, number] | null => {
+    assertValidInset(inset);
+    if (!Number.isFinite(x)) return null;
+    const zeroSpan = spaceUnknownYSpanZero(x);
+    if (zeroSpan === null) return null;
+    if (inset === 0) return zeroSpan;
+
+    const [y0Min, y0Max] = zeroSpan;
+    const samples = 32;
+    let bestY = (y0Min + y0Max) * 0.5;
+    let bestDist = -1;
+    let bestIndex = 0;
+    for (let i = 0; i <= samples; i += 1) {
+      const y = y0Min + ((y0Max - y0Min) * i) / samples;
+      const dist = spaceUnknownBoundaryDistance(x, y);
+      if (dist > bestDist) {
+        bestDist = dist;
+        bestY = y;
+        bestIndex = i;
+      }
+    }
+
+    let a = y0Min + ((y0Max - y0Min) * Math.max(0, bestIndex - 1)) / samples;
+    let b = y0Min + ((y0Max - y0Min) * Math.min(samples, bestIndex + 1)) / samples;
+    let c = b - (b - a) * INV_PHI;
+    let d = a + (b - a) * INV_PHI;
+    let fc = spaceUnknownBoundaryDistance(x, c);
+    let fd = spaceUnknownBoundaryDistance(x, d);
+    for (let i = 0; i < 28; i += 1) {
+      if (fc > fd) {
+        b = d;
+        d = c;
+        fd = fc;
+        c = b - (b - a) * INV_PHI;
+        fc = spaceUnknownBoundaryDistance(x, c);
+      } else {
+        a = c;
+        c = d;
+        fc = fd;
+        d = a + (b - a) * INV_PHI;
+        fd = spaceUnknownBoundaryDistance(x, d);
+      }
+    }
+    const refinedY = (a + b) * 0.5;
+    const refinedDist = spaceUnknownBoundaryDistance(x, refinedY);
+    if (refinedDist > bestDist) {
+      bestDist = refinedDist;
+      bestY = refinedY;
+    }
+
+    if (bestDist < inset - EPS) return null;
+
+    let loMin = y0Min;
+    let hiMin = bestY;
+    for (let i = 0; i < 52; i += 1) {
+      const mid = (loMin + hiMin) * 0.5;
+      if (spaceUnknownBoundaryDistance(x, mid) >= inset) {
+        hiMin = mid;
+      } else {
+        loMin = mid;
+      }
+    }
+
+    let loMax = bestY;
+    let hiMax = y0Max;
+    for (let i = 0; i < 52; i += 1) {
+      const mid = (loMax + hiMax) * 0.5;
+      if (spaceUnknownBoundaryDistance(x, mid) >= inset) {
+        loMax = mid;
+      } else {
+        hiMax = mid;
+      }
+    }
+
+    return [hiMin, loMax];
+  };
+
+  const midSpan = spaceUnknownXSpanZero(BASE_CENTER_Y);
+  const leftX = midSpan?.[0] ?? AIR_UNKNOWN_LEFT_MIN_X;
+  const rightX = midSpan?.[1] ?? 200 - AIR_UNKNOWN_LEFT_MIN_X;
+
+  return finalizeContour(
+    {
+      nw: { x: 58, y: 68 },
+      ne: { x: 142, y: 68 },
+      se: { x: 148, y: 155 },
+      sw: { x: 52, y: 155 },
+      top: { x: BASE_CENTER_X, y: SPACE_CAP_Y },
+      bottom: { x: BASE_CENTER_X, y: 155 },
+      left: { x: leftX, y: BASE_CENTER_Y },
+      right: { x: rightX, y: BASE_CENTER_Y },
+    },
+    xSpan,
+    ySpan,
+    containsPoint,
+  );
+}
+
 type ContourCacheKey =
   | 'land-rect'
   | 'circle'
@@ -965,6 +1179,10 @@ type ContourCacheKey =
   | 'air-friend'
   | 'air-hostile'
   | 'air-unknown'
+  | 'space-friend'
+  | 'space-hostile'
+  | 'space-neutral'
+  | 'space-unknown'
   | 'sub-friend'
   | 'sub-hostile'
   | 'sub-unknown';
@@ -1003,6 +1221,18 @@ function getOrCreateContour(key: ContourCacheKey): FrameContour {
     case 'air-unknown':
       created = createAirUnknownContour();
       break;
+    case 'space-friend':
+      created = createConvexCappedContour(getOrCreateContour('air-friend'), SPACE_CAP_Y);
+      break;
+    case 'space-hostile':
+      created = createConvexCappedContour(getOrCreateContour('air-hostile'), SPACE_CAP_Y);
+      break;
+    case 'space-neutral':
+      created = createRectContour(45, SPACE_CAP_Y, 155, 155);
+      break;
+    case 'space-unknown':
+      created = createSpaceUnknownContour();
+      break;
     case 'sub-friend':
       created = mirrorContourVertically(getOrCreateContour('air-friend'));
       break;
@@ -1039,6 +1269,19 @@ export function resolveFrameContour(
     }
   }
 
+  if (dimension === 'space') {
+    switch (shape) {
+      case 'friend':
+        return getOrCreateContour('space-friend');
+      case 'hostile':
+        return getOrCreateContour('space-hostile');
+      case 'neutral':
+        return getOrCreateContour('space-neutral');
+      case 'unknown':
+        return getOrCreateContour('space-unknown');
+    }
+  }
+
   if (dimension === 'sea-subsurface') {
     switch (shape) {
       case 'friend':
@@ -1050,6 +1293,10 @@ export function resolveFrameContour(
       case 'unknown':
         return getOrCreateContour('sub-unknown');
     }
+  }
+
+  if (dimension === 'control-measure') {
+    return getOrCreateContour('square');
   }
 
   switch (shape) {

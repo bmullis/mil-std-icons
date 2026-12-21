@@ -1,6 +1,7 @@
 import {
   composeIconRegistry,
   createSymbolRegistry,
+  type EntityAnchor,
   type IconGraphic,
   type IconRegistry,
   type IconRenderContext,
@@ -31,14 +32,21 @@ import {
   assertValidIdPrefix,
   buildFrameClipPathId,
   buildFrameGeometry,
+  type FrameGeometry,
+  renderControlMeasureFallbackNodes,
   renderFrameNodes,
 } from './frames.js';
 import {
   BASE_CENTER_X,
   BASE_CENTER_Y,
   BASE_NOMINAL_SIZE,
+  type BoundingBox,
   cloneBBox,
+  expandBBox,
+  expandBBoxPoint,
   FRAME_SAFE_ZONE,
+  measureSvgNodesBounds,
+  type Point2D,
   padBBox,
 } from './geometry.js';
 import {
@@ -206,6 +214,35 @@ function resolveGraphicNodes(
   return typeof graphic === 'function' ? graphic(ctx) : graphic;
 }
 
+function resolveEntityAnchorBase(
+  anchor: EntityAnchor | undefined,
+  frame: FrameGeometry,
+  graphicBBox: BoundingBox | undefined,
+): Point2D {
+  if (anchor === undefined || anchor === 'center') {
+    return { x: BASE_CENTER_X, y: BASE_CENTER_Y };
+  }
+  if (anchor === 'bottom-tip') {
+    return {
+      x: BASE_CENTER_X,
+      y: graphicBBox !== undefined ? graphicBBox.maxY : frame.contour.bottom.y,
+    };
+  }
+  if (
+    typeof anchor === 'object' &&
+    anchor !== null &&
+    typeof anchor.x === 'number' &&
+    Number.isFinite(anchor.x) &&
+    typeof anchor.y === 'number' &&
+    Number.isFinite(anchor.y)
+  ) {
+    return { x: anchor.x, y: anchor.y };
+  }
+  throw new RangeError(
+    `Invalid entity anchor ${JSON.stringify(anchor)}: expected "center", "bottom-tip", or finite { x, y }.`,
+  );
+}
+
 /**
  * Renders a 20-digit MIL-STD-2525D/E & APP-6D/E SIDC (or `ParsedSidc`) into an immutable SVG AST
  * and XSS-safe serialized SVG string. Zero browser globals are required.
@@ -271,7 +308,7 @@ export function renderSymbol(
     }),
   );
 
-  // 2. Interior Main Icon & Sector 1/2 Modifiers (when registered).
+  // 2. Interior Main Icon & Sector 1/2 Modifiers (when registered), or unframed Control Measure fallback.
   const iconCtx: IconRenderContext = {
     parsed,
     tokens,
@@ -281,16 +318,31 @@ export function renderSymbol(
     safeZone: FRAME_SAFE_ZONE,
     detail,
     optical,
+    fill: showFill,
   };
   const interiorNodes: SvgChildNode[] = [];
+  let entityGraphicBBox: BoundingBox | undefined;
+  let maxUnframedHalfStroke = 0;
+  const trackUnframedBounds = frame.isUnframed || entityDef?.layout === 'unframed';
+
   if (entityDef !== undefined) {
     const entityNodes = resolveGraphicNodes(entityDef.render, iconCtx);
     if (entityNodes.length > 0) {
       let clipAttrs: SvgAttributes | undefined;
-      if (entityDef.clipToFrame) {
+      if (entityDef.clipToFrame && !frame.isUnframed) {
         const clipId = buildFrameClipPathId(frame, options.idPrefix);
         defsNodes.push(svgClipPath(clipId, [svgPath(frame.fillPath)]));
         clipAttrs = { 'clip-path': `url(#${clipId})` };
+      }
+      if (trackUnframedBounds) {
+        const measured = measureSvgNodesBounds(entityNodes);
+        if (measured !== undefined) {
+          entityGraphicBBox = measured.bbox;
+          expandBBox(bbox, measured.bbox);
+          if (measured.maxHalfStroke > maxUnframedHalfStroke) {
+            maxUnframedHalfStroke = measured.maxHalfStroke;
+          }
+        }
       }
       interiorNodes.push(
         svgGroup(
@@ -303,12 +355,31 @@ export function renderSymbol(
         ),
       );
     }
+  } else if (frame.isUnframed) {
+    const fallbackNodes = renderControlMeasureFallbackNodes(frame, tokens, { fill: showFill });
+    const measured = measureSvgNodesBounds(fallbackNodes);
+    if (measured !== undefined) {
+      expandBBox(bbox, measured.bbox);
+      if (measured.maxHalfStroke > maxUnframedHalfStroke) {
+        maxUnframedHalfStroke = measured.maxHalfStroke;
+      }
+    }
+    layerNodes.push(...fallbackNodes);
   }
   if (visibility.showModifiers && registry !== undefined && parsed.modifier1 !== '00') {
     const mod1 = registry.getModifier1(parsed.symbolSet, parsed.modifier1);
     if (mod1 !== undefined) {
       const mod1Nodes = resolveGraphicNodes(mod1.render, iconCtx);
       if (mod1Nodes.length > 0) {
+        if (trackUnframedBounds) {
+          const measured = measureSvgNodesBounds(mod1Nodes);
+          if (measured !== undefined) {
+            expandBBox(bbox, measured.bbox);
+            if (measured.maxHalfStroke > maxUnframedHalfStroke) {
+              maxUnframedHalfStroke = measured.maxHalfStroke;
+            }
+          }
+        }
         interiorNodes.push(
           svgGroup(
             {
@@ -326,6 +397,15 @@ export function renderSymbol(
     if (mod2 !== undefined) {
       const mod2Nodes = resolveGraphicNodes(mod2.render, iconCtx);
       if (mod2Nodes.length > 0) {
+        if (trackUnframedBounds) {
+          const measured = measureSvgNodesBounds(mod2Nodes);
+          if (measured !== undefined) {
+            expandBBox(bbox, measured.bbox);
+            if (measured.maxHalfStroke > maxUnframedHalfStroke) {
+              maxUnframedHalfStroke = measured.maxHalfStroke;
+            }
+          }
+        }
         interiorNodes.push(
           svgGroup(
             {
@@ -340,6 +420,12 @@ export function renderSymbol(
   }
   if (interiorNodes.length > 0) {
     layerNodes.push(svgGroup({ 'data-layer': 'icon-group' }, interiorNodes));
+  }
+
+  // Validate any custom entity anchor before exterior/viewBox composition.
+  const customAnchorBase = resolveEntityAnchorBase(entityDef?.anchor, frame, entityGraphicBBox);
+  if (typeof entityDef?.anchor === 'object' && entityDef.anchor !== null) {
+    expandBBoxPoint(bbox, customAnchorBase.x, customAnchorBase.y);
   }
 
   // 3. Exterior features: Destroyed cross-out, Mobility/Towed Array, Status bar, Echelon/TF/Dummy, HQ staff, Context badge.
@@ -358,7 +444,8 @@ export function renderSymbol(
   ];
 
   // 4. Dynamic viewBox padded for stroke width + halo so nothing ever clips.
-  const padding = Math.ceil(tokens.strokeWidth / 2 + tokens.haloWidth + 4);
+  const baseHalfPadding = tokens.strokeWidth / 2 + tokens.haloWidth;
+  const padding = Math.ceil(Math.max(baseHalfPadding, maxUnframedHalfStroke) + 4);
   const padded = padBBox(bbox, padding);
   const viewBox: ViewBox = {
     minX: padded.minX,
@@ -367,18 +454,22 @@ export function renderSymbol(
     height: padded.maxY - padded.minY,
   };
 
-  // 5. Pixel dimensions and anchor point.
+  // 5. Pixel dimensions and geospatial anchor point (HQ staff tip takes precedence when present).
   const scale = size / BASE_NOMINAL_SIZE;
   const width = roundPixel(viewBox.width * scale);
   const height = roundPixel(viewBox.height * scale);
 
-  const useHqTipAnchor =
-    parsed.isHeadquarters && hqAnchor === 'staff-tip' && exterior.hqTip !== undefined;
-  const anchorBaseX = useHqTipAnchor && exterior.hqTip ? exterior.hqTip.x : BASE_CENTER_X;
-  const anchorBaseY = useHqTipAnchor && exterior.hqTip ? exterior.hqTip.y : BASE_CENTER_Y;
+  let anchorBase: Point2D;
+  if (parsed.isHeadquarters && hqAnchor === 'staff-tip' && exterior.hqTip !== undefined) {
+    anchorBase = exterior.hqTip;
+  } else if (parsed.isHeadquarters && hqAnchor === 'center') {
+    anchorBase = { x: BASE_CENTER_X, y: BASE_CENTER_Y };
+  } else {
+    anchorBase = customAnchorBase;
+  }
   const anchor: AnchorPoint = {
-    x: roundPixel((anchorBaseX - viewBox.minX) * scale),
-    y: roundPixel((anchorBaseY - viewBox.minY) * scale),
+    x: roundPixel((anchorBase.x - viewBox.minX) * scale),
+    y: roundPixel((anchorBase.y - viewBox.minY) * scale),
   };
 
   const ast = svgDocument(
