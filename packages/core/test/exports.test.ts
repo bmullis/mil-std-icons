@@ -12,6 +12,7 @@ import {
   sidcToCot,
 } from '../src/cot.js';
 import { PACKAGE_NAME } from '../src/index.js';
+import { isSidc15, LEGACY_MODULE, normalizeSidc, sidc15To20 } from '../src/legacy.js';
 import {
   addMilStdImage,
   computeMapLibreIconOffset,
@@ -49,7 +50,12 @@ describe('@mil-std-icons/core entrypoints', () => {
   it('exports typed placeholders and public CoT bridge APIs across subpaths', () => {
     expect(PACKAGE_NAME).toBe('@mil-std-icons/core');
     expect(COT_MODULE).toBe('@mil-std-icons/core/cot');
+    expect(LEGACY_MODULE).toBe('@mil-std-icons/core/legacy');
     expect(MAPLIBRE_MODULE).toBe('@mil-std-icons/core/maplibre');
+
+    expect(typeof isSidc15).toBe('function');
+    expect(typeof sidc15To20).toBe('function');
+    expect(typeof normalizeSidc).toBe('function');
 
     expect(typeof parseCotType).toBe('function');
     expect(typeof cotToSidc).toBe('function');
@@ -105,6 +111,7 @@ describe('@mil-std-icons/core entrypoints', () => {
       expect.arrayContaining([
         '.',
         './cot',
+        './legacy',
         './maplibre',
         './sets/core',
         './sets/air',

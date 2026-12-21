@@ -210,5 +210,99 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
     expect(cotBridgeOnly).not.toContain('Snorkeling Submarine');
     expect(cotBridgeOnly).not.toContain('Petroleum Facility');
     expect(cotBridgeOnly).not.toContain('911 / Emergency Alert');
+    expect(cotBridgeOnly).not.toContain('DROPPED_COUNTRY_CODE');
+    expect(cotBridgeOnly).not.toContain('DROPPED_ORDER_OF_BATTLE');
+    expect(cotBridgeOnly).not.toContain('SIDC15');
+  });
+
+  it('excludes legacy 2525C lookup tables from root @mil-std-icons/core and @mil-std-icons/core/cot bundles', async () => {
+    const coreBundle = await bundleVirtualEntry(`
+      import { parseSidc, renderSymbol } from './src/index.ts';
+      import { landUnitSymbolSet } from './src/sets/land-unit.ts';
+
+      export function render(sidc: string) {
+        const parsed = parseSidc(sidc);
+        return parsed.ok ? renderSymbol(parsed.value, { sets: [landUnitSymbolSet] }) : null;
+      }
+    `);
+
+    const cotBundle = await bundleVirtualEntry(`
+      import { cotToSidc, renderCotSymbol, sidcToCot } from './src/cot.ts';
+
+      export function handle(cot: string) {
+        const res = cotToSidc(cot);
+        return { res, reverse: res.ok ? sidcToCot(res.sidc) : null, rendered: renderCotSymbol(cot) };
+      }
+    `);
+
+    const legacyMarkers = [
+      'DROPPED_COUNTRY_CODE',
+      'DROPPED_ORDER_OF_BATTLE',
+      'APPROXIMATE_ENTITY_MAPPING',
+      'FALLBACK_ENTITY_CODE',
+      'CLCV',
+      'UCIZ',
+      'GPPK',
+    ];
+
+    for (const marker of legacyMarkers) {
+      expect(
+        coreBundle,
+        `Expected root core bundle to exclude legacy marker "${marker}"`,
+      ).not.toContain(marker);
+      expect(
+        cotBundle,
+        `Expected core/cot bundle to exclude legacy marker "${marker}"`,
+      ).not.toContain(marker);
+    }
+  });
+
+  it('excludes symbol-set SVG geometry and renderer code when importing @mil-std-icons/core/legacy', async () => {
+    const legacyOnlyBundle = await bundleVirtualEntry(`
+      import { isSidc15, normalizeSidc, sidc15To20 } from './src/legacy.ts';
+
+      export function convert(input: string) {
+        return isSidc15(input) ? sidc15To20(input) : normalizeSidc(input);
+      }
+    `);
+
+    expect(legacyOnlyBundle).toContain('DROPPED_COUNTRY_CODE');
+    expect(legacyOnlyBundle).toContain('UCIZ');
+    expect(legacyOnlyBundle).toContain('CLCV');
+
+    const forbiddenSvgAndSetMarkers = [
+      'Aircraft Carrier',
+      'Mechanized Infantry',
+      'Fixed Wing Aircraft',
+      'Snorkeling Submarine',
+      'Petroleum Facility',
+      'Cross-Country Truck',
+      'Cruise Missile',
+      'http://www.w3.org/2000/svg',
+      'data-layer',
+      'frame-halo',
+    ];
+
+    for (const marker of forbiddenSvgAndSetMarkers) {
+      expect(
+        legacyOnlyBundle,
+        `Expected legacy-only bundle to exclude renderer/SVG marker "${marker}"`,
+      ).not.toContain(marker);
+    }
+
+    if (existsSync(resolve(packageDir, 'dist/legacy.js'))) {
+      const builtLegacyBundle = await bundleVirtualEntry(`
+        import { isSidc15, normalizeSidc, sidc15To20 } from '@mil-std-icons/core/legacy';
+
+        export function convert(input: string) {
+          return isSidc15(input) ? sidc15To20(input) : normalizeSidc(input);
+        }
+      `);
+
+      expect(builtLegacyBundle).toContain('DROPPED_COUNTRY_CODE');
+      for (const marker of forbiddenSvgAndSetMarkers) {
+        expect(builtLegacyBundle).not.toContain(marker);
+      }
+    }
   });
 });

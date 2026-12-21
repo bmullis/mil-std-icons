@@ -53,6 +53,10 @@
       "types": "./dist/cot.d.ts",
       "import": "./dist/cot.js"
     },
+    "./legacy": {
+      "types": "./dist/legacy.d.ts",
+      "import": "./dist/legacy.js"
+    },
     "./maplibre": {
       "types": "./dist/maplibre.d.ts",
       "import": "./dist/maplibre.js"
