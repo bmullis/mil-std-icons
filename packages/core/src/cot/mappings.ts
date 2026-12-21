@@ -37,7 +37,8 @@ export const COT_TO_SIDC_AFFILIATION: Readonly<Record<CotAffiliation, CotAffilia
 
 /**
  * Curated CoT Atom (`a-<aff>-<path>`) ↔ 20-digit MIL-STD-2525D/E SIDC mapping table
- * spanning all 7 v0.1 Core Tactical Pack Symbol Sets plus Space and Other roots.
+ * spanning all 11 MIL-STD-2525D/E Symbol Sets: the 7 v0.1 Core Tactical Pack sets plus
+ * Space (`05`), Point Control Measures (`25`), Activities (`40`), and Cyberspace (`60`).
  */
 export const COT_ATOM_SIDC_MAPPINGS: readonly CotAtomSidcMapping[] = [
   // ─── 01: Air (a-*-A-*) ────────────────────────────────────────────────────────
@@ -83,6 +84,27 @@ export const COT_ATOM_SIDC_MAPPINGS: readonly CotAtomSidcMapping[] = [
   { path: 'A-W-M-C', symbolSet: CORE_SYMBOL_SETS.AIR_MISSILE, entityCode: '110700' },
   { path: 'A-W-M-I', symbolSet: CORE_SYMBOL_SETS.AIR_MISSILE, entityCode: '110800' },
   { path: 'A-W-M-S-M', symbolSet: CORE_SYMBOL_SETS.AIR_MISSILE, entityCode: '110900' },
+
+  // ─── 05: Space (a-*-P-*) ──────────────────────────────────────────────────────
+  { path: 'P', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '000000' },
+  { path: 'P-M', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110000' },
+  { path: 'P-V', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110100' },
+  { path: 'P-S', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110200' },
+  { path: 'P-M-S', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110200', canonical: false },
+  { path: 'P-T', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110300' },
+  { path: 'P-L', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110400' },
+  { path: 'P-M-C', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110500' },
+  { path: 'P-M-R', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110600' },
+  { path: 'P-M-N', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110700' },
+  { path: 'P-M-W', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110800' },
+  { path: 'P-M-E', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '110900' },
+  { path: 'P-M-A', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '111000' },
+  { path: 'P-R', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '111100' },
+  { path: 'P-O', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '111200' },
+  { path: 'P-P', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '111300' },
+  { path: 'P-C', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '120000' },
+  { path: 'P-C-S', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '120200' },
+  { path: 'P-D', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '130000' },
 
   // ─── 10: Land Unit (a-*-G-U-* & a-*-F-*) ──────────────────────────────────────
   { path: 'G', symbolSet: CORE_SYMBOL_SETS.LAND_UNIT, entityCode: '000000' },
@@ -279,6 +301,152 @@ export const COT_ATOM_SIDC_MAPPINGS: readonly CotAtomSidcMapping[] = [
   { path: 'G-I-S', symbolSet: CORE_SYMBOL_SETS.LAND_INSTALLATIONS, entityCode: '121309' },
   { path: 'G-I-W', symbolSet: CORE_SYMBOL_SETS.LAND_INSTALLATIONS, entityCode: '121400' },
 
+  // ─── 25: Point Control Measures (a-*-G-G-*) ───────────────────────────────────
+  { path: 'G-G', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '000000' },
+  // Maneuver & Navigation
+  { path: 'G-G-G-P-P-K', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '130300' },
+  { path: 'G-G-G-P-P-C', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '130400' },
+  { path: 'G-G-G-P-P-O', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '130500' },
+  { path: 'G-G-G-P-P-D', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '130600' },
+  { path: 'G-G-G-P-P-L', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131000' },
+  { path: 'G-G-G-P-P-P', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131100' },
+  { path: 'G-G-G-P-P-R', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131300' },
+  { path: 'G-G-G-P-P-E', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131400' },
+  { path: 'G-G-G-P-P-S', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131500' },
+  { path: 'G-G-G-P-P-W', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '131700' },
+  { path: 'G-G-G-P-D', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '160300' },
+  // Reconnaissance & Tactical
+  { path: 'G-G-G-P-O', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '160100' },
+  { path: 'G-G-G-P-O-C', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '160200' },
+  { path: 'G-G-G-P-O-S', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '160203' },
+  { path: 'G-G-T-A', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '280100' },
+  {
+    path: 'G-T-A',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '280100',
+    canonical: false,
+  },
+  { path: 'G-G-M-B-C', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '270900' },
+  {
+    path: 'G-M-B-C',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '270900',
+    canonical: false,
+  },
+  // Aviation & Airspace
+  { path: 'G-G-G-P-W-A', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '180100' },
+  { path: 'G-G-G-P-W-D', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '180400' },
+  { path: 'G-G-G-P-D-Z', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '200100' },
+  { path: 'G-G-G-P-L-Z', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '200300' },
+  { path: 'G-G-G-P-P-Z', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '200400' },
+  { path: 'G-G-S-P-F', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '321600' },
+  {
+    path: 'G-S-P-F',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '321600',
+    canonical: false,
+  },
+  // Fires & Targets
+  { path: 'G-G-F-P-T-S', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '240600' },
+  {
+    path: 'G-F-P-T-S',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '240600',
+    canonical: false,
+  },
+  { path: 'G-G-F-P-T-N', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '240601' },
+  {
+    path: 'G-F-P-T-N',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '240601',
+    canonical: false,
+  },
+  { path: 'G-G-F-P-T-R', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '240602' },
+  {
+    path: 'G-F-P-T-R',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '240602',
+    canonical: false,
+  },
+  {
+    path: 'G-G-G-P-F',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '240602',
+    canonical: false,
+  },
+  { path: 'G-G-F-P-T-A', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '240603' },
+  {
+    path: 'G-F-P-T-A',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '240603',
+    canonical: false,
+  },
+  // Protection & Obstacles
+  { path: 'G-G-M-O-B', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '270100' },
+  {
+    path: 'G-M-O-B',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '270100',
+    canonical: false,
+  },
+  { path: 'G-G-M-O-M', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '270500' },
+  {
+    path: 'G-M-O-M',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '270500',
+    canonical: false,
+  },
+  { path: 'G-G-M-O-G-B', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '270600' },
+  {
+    path: 'G-M-O-G-B',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '270600',
+    canonical: false,
+  },
+  { path: 'G-G-M-N-E', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '271700' },
+  {
+    path: 'G-M-N-E',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '271700',
+    canonical: false,
+  },
+  // Sustainment & Medical
+  { path: 'G-G-S-P-X', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '320100' },
+  {
+    path: 'G-S-P-X',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '320100',
+    canonical: false,
+  },
+  { path: 'G-G-S-P-Y', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '320300' },
+  {
+    path: 'G-S-P-Y',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '320300',
+    canonical: false,
+  },
+  { path: 'G-G-S-P-D', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '320500' },
+  {
+    path: 'G-S-P-D',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '320500',
+    canonical: false,
+  },
+  { path: 'G-G-S-P-S', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '321400' },
+  {
+    path: 'G-S-P-S',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '321400',
+    canonical: false,
+  },
+  { path: 'G-G-S-P-S-E', symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE, entityCode: '321500' },
+  {
+    path: 'G-S-P-S-E',
+    symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
+    entityCode: '321500',
+    canonical: false,
+  },
+
   // ─── 30: Sea Surface (a-*-S-*) ────────────────────────────────────────────────
   { path: 'S', symbolSet: CORE_SYMBOL_SETS.SEA_SURFACE, entityCode: '000000' },
   { path: 'S-O', symbolSet: CORE_SYMBOL_SETS.SEA_SURFACE, entityCode: '110000' },
@@ -353,8 +521,137 @@ export const COT_ATOM_SIDC_MAPPINGS: readonly CotAtomSidcMapping[] = [
   { path: 'U-W-D', symbolSet: CORE_SYMBOL_SETS.SEA_SUBSURFACE, entityCode: '130300' },
   { path: 'U-N-W', symbolSet: CORE_SYMBOL_SETS.SEA_SUBSURFACE, entityCode: '200200' },
 
-  // ─── Non-core dimensions (graceful framed fallback) ───────────────────────────
-  { path: 'P', symbolSet: SIDC_SYMBOL_SETS.SPACE, entityCode: '000000' },
+  // ─── 40: Activities / Stability Operations (a-*-O-*) ──────────────────────────
+  { path: 'O', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '000000' },
+  { path: 'O-V', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110000' },
+  { path: 'O-O-R', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110101' },
+  { path: 'O-V-A', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110102' },
+  { path: 'O-V-M', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110103' },
+  { path: 'O-V-M-A', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110103', canonical: false },
+  { path: 'O-V-B', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110200' },
+  { path: 'O-V-B-I', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110200', canonical: false },
+  { path: 'O-V-S', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110500' },
+  { path: 'O-V-P', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110600' },
+  { path: 'O-O-K', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110800' },
+  { path: 'O-O-H', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '110900' },
+  { path: 'O-O-L', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '111000' },
+  { path: 'O-O-P', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '111100' },
+  { path: 'O-O-S', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '111200' },
+  { path: 'O-O-N', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '111300' },
+  { path: 'O-O-B', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '111400' },
+  { path: 'O-O', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '120000' },
+  { path: 'O-O-D-R', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '120100' },
+  { path: 'O-O-D', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '120200' },
+  { path: 'O-O-F', symbolSet: SIDC_SYMBOL_SETS.ACTIVITY, entityCode: '120300' },
+
+  // ─── 60: Cyberspace (a-*-C-* & a-*-G-U-C-Y-*) ─────────────────────────────────
+  { path: 'C', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '000000' },
+  { path: 'C-O', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '110000' },
+  {
+    path: 'G-U-C-Y',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '110000',
+    canonical: false,
+  },
+  { path: 'C-O-D', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '110100' },
+  {
+    path: 'G-U-C-Y-D',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '110100',
+    canonical: false,
+  },
+  { path: 'C-O-O', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '110200' },
+  {
+    path: 'G-U-C-Y-O',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '110200',
+    canonical: false,
+  },
+  { path: 'C-O-C', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '110300' },
+  {
+    path: 'G-U-C-Y-C',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '110300',
+    canonical: false,
+  },
+  { path: 'C-T-A', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120100' },
+  {
+    path: 'C-T',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120100',
+    canonical: false,
+  },
+  {
+    path: 'G-U-C-Y-T',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120100',
+    canonical: false,
+  },
+  { path: 'C-T-M', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120200' },
+  {
+    path: 'G-U-C-Y-M',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120200',
+    canonical: false,
+  },
+  { path: 'C-T-B', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120300' },
+  {
+    path: 'G-U-C-Y-B',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120300',
+    canonical: false,
+  },
+  { path: 'C-T-P', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120400' },
+  {
+    path: 'G-U-C-Y-P',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120400',
+    canonical: false,
+  },
+  { path: 'C-T-D', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120500' },
+  {
+    path: 'G-U-C-Y-A',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120500',
+    canonical: false,
+  },
+  { path: 'C-T-X', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '120600' },
+  {
+    path: 'G-U-C-Y-X',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '120600',
+    canonical: false,
+  },
+  { path: 'C-I-S', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '130100' },
+  {
+    path: 'G-U-C-Y-S',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '130100',
+    canonical: false,
+  },
+  { path: 'C-I-F', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '130200' },
+  {
+    path: 'G-U-C-Y-F',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '130200',
+    canonical: false,
+  },
+  { path: 'C-I-I', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '130300' },
+  {
+    path: 'G-U-C-Y-I',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '130300',
+    canonical: false,
+  },
+  { path: 'C-I-W', symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE, entityCode: '130400' },
+  {
+    path: 'G-U-C-Y-W',
+    symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
+    entityCode: '130400',
+    canonical: false,
+  },
+
+  // ─── Unspecified dimensions (graceful framed fallback) ────────────────────────
   { path: 'X', symbolSet: SIDC_SYMBOL_SETS.UNSPECIFIED, entityCode: '000000' },
   { path: 'Z', symbolSet: SIDC_SYMBOL_SETS.UNSPECIFIED, entityCode: '000000', canonical: false },
 ];
@@ -370,10 +667,13 @@ export const SYMBOL_SET_DEFAULT_COT_PATH: Readonly<Partial<Record<SidcSymbolSet,
   '11': 'G-U',
   '15': 'G-E',
   '20': 'G-I',
+  '25': 'G-G',
   '27': 'G-U',
   '30': 'S',
   '35': 'U',
   '36': 'U',
+  '40': 'O',
+  '60': 'C',
 };
 
 const EXACT_PATH_INDEX = new Map<string, CotAtomSidcMapping>();

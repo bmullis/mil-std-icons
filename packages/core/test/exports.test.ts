@@ -25,6 +25,21 @@ import {
 import { activitiesSymbolSet } from '../src/sets/activities.js';
 import { airSymbolSet } from '../src/sets/air.js';
 import { airMissileSymbolSet } from '../src/sets/air-missile.js';
+import {
+  activitiesSymbolSet as allActivitiesSymbolSet,
+  airMissileSymbolSet as allAirMissileSymbolSet,
+  airSymbolSet as allAirSymbolSet,
+  controlMeasuresSymbolSet as allControlMeasuresSymbolSet,
+  cyberspaceSymbolSet as allCyberspaceSymbolSet,
+  landEquipmentSymbolSet as allLandEquipmentSymbolSet,
+  landInstallationsSymbolSet as allLandInstallationsSymbolSet,
+  landUnitSymbolSet as allLandUnitSymbolSet,
+  seaSubsurfaceSymbolSet as allSeaSubsurfaceSymbolSet,
+  seaSurfaceSymbolSet as allSeaSurfaceSymbolSet,
+  spaceSymbolSet as allSpaceSymbolSet,
+  allSymbolSets,
+} from '../src/sets/all.js';
+import { controlMeasuresSymbolSet } from '../src/sets/control-measures.js';
 import { coreSymbolSets } from '../src/sets/core.js';
 import { cyberspaceSymbolSet } from '../src/sets/cyberspace.js';
 import { landEquipmentSymbolSet } from '../src/sets/land-equipment.js';
@@ -101,20 +116,44 @@ describe('@mil-std-icons/core entrypoints', () => {
     }
   });
 
-  it('exports extended v0.2 Space (05), Activities (40), and Cyberspace (60) symbol sets independently without mutating sets/core', () => {
-    const extended = [spaceSymbolSet, activitiesSymbolSet, cyberspaceSymbolSet];
+  it('exports extended v0.2 Space (05), Control Measures (25), Activities (40), and Cyberspace (60) symbol sets independently and via sets/all without mutating sets/core', () => {
+    const extended = [
+      spaceSymbolSet,
+      controlMeasuresSymbolSet,
+      activitiesSymbolSet,
+      cyberspaceSymbolSet,
+    ];
 
     expect(extended.map((set) => `${set.code}:${set.id}`)).toEqual([
       '05:space',
+      '25:control-measures',
       '40:activities',
       '60:cyberspace',
     ]);
     for (const set of extended) {
       expect(Object.keys(set.entities ?? {}).length).toBeGreaterThan(0);
+    }
+    for (const set of [spaceSymbolSet, activitiesSymbolSet, cyberspaceSymbolSet]) {
       expect(Object.keys(set.modifiers1 ?? {}).length).toBeGreaterThan(0);
       expect(Object.keys(set.modifiers2 ?? {}).length).toBeGreaterThan(0);
     }
 
+    // sets/all exports all 11 sets + individual re-exports
+    expect(allSymbolSets).toHaveLength(11);
+    expect(allSymbolSets).toEqual([...coreSymbolSets, ...extended]);
+    expect(allAirSymbolSet).toBe(airSymbolSet);
+    expect(allAirMissileSymbolSet).toBe(airMissileSymbolSet);
+    expect(allSpaceSymbolSet).toBe(spaceSymbolSet);
+    expect(allLandUnitSymbolSet).toBe(landUnitSymbolSet);
+    expect(allLandEquipmentSymbolSet).toBe(landEquipmentSymbolSet);
+    expect(allLandInstallationsSymbolSet).toBe(landInstallationsSymbolSet);
+    expect(allControlMeasuresSymbolSet).toBe(controlMeasuresSymbolSet);
+    expect(allSeaSurfaceSymbolSet).toBe(seaSurfaceSymbolSet);
+    expect(allSeaSubsurfaceSymbolSet).toBe(seaSubsurfaceSymbolSet);
+    expect(allActivitiesSymbolSet).toBe(activitiesSymbolSet);
+    expect(allCyberspaceSymbolSet).toBe(cyberspaceSymbolSet);
+
+    // sets/core remains strictly frozen at the 7 v0.1 sets
     expect(coreSymbolSets).toHaveLength(7);
     expect(coreSymbolSets.map((set) => set.code)).toEqual([
       '01',
@@ -143,12 +182,14 @@ describe('@mil-std-icons/core entrypoints', () => {
         './legacy',
         './maplibre',
         './sets/core',
+        './sets/all',
         './sets/air',
         './sets/air-missile',
         './sets/space',
         './sets/land-unit',
         './sets/land-equipment',
         './sets/land-installations',
+        './sets/control-measures',
         './sets/sea-surface',
         './sets/sea-subsurface',
         './sets/activities',
@@ -163,6 +204,8 @@ describe('@mil-std-icons/core entrypoints', () => {
       'activities.ts',
       'air-missile.ts',
       'air.ts',
+      'all.ts',
+      'control-measures.ts',
       'core.ts',
       'cyberspace.ts',
       'land-equipment.ts',

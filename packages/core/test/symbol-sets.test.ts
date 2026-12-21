@@ -10,13 +10,17 @@ import {
   renderSymbol,
   type SafeZoneRegion,
   SIDC_STANDARD_IDENTITIES,
+  SIDC_STATUSES,
   SPACE_CAP_Y,
   type SvgChildNode,
   type SvgElementNode,
   THEME_NAMES,
 } from '../src/index.js';
 import { sidc15To20 } from '../src/legacy.js';
+import { computeMapLibreIconOffset } from '../src/maplibre.js';
 import { activitiesSymbolSet } from '../src/sets/activities.js';
+import { allSymbolSets } from '../src/sets/all.js';
+import { controlMeasuresSymbolSet } from '../src/sets/control-measures.js';
 import {
   airMissileSymbolSet,
   airSymbolSet,
@@ -1239,6 +1243,227 @@ describe('Extended v0.2 Symbol Sets — Space (05), Activities (40), and Cybersp
       { sidc15: 'SFGPUCYD-------', expectedAria: 'Friendly Defensive Cyber Operations' },
       { sidc15: 'SHCPO----------', expectedAria: 'Hostile Offensive Cyber Operations' },
       { sidc15: 'SHCPX----------', expectedAria: 'Hostile Data Exfiltration/Breach' },
+    ] as const;
+
+    for (const { sidc15, expectedAria } of legacyVectors) {
+      const converted = sidc15To20(sidc15);
+      expect(converted.ok, sidc15).toBe(true);
+      if (!converted.ok) continue;
+
+      const rendered = renderer.renderSymbol(converted.sidc);
+      expect(rendered.fallback, sidc15).toBe(false);
+      expect(rendered.ariaLabel, sidc15).toBe(expectedAria);
+      expect(describeSidc(converted.sidc), sidc15).toBe(expectedAria);
+      assertSafeXml(rendered.svg);
+    }
+  });
+});
+
+describe('Point Control Measures (25) & allSymbolSets barrel (Ticket 014)', () => {
+  it('exports 35 curated unframed Point Control Measures and an 11-set allSymbolSets barrel while keeping coreSymbolSets at 7 sets', () => {
+    expect(controlMeasuresSymbolSet.code).toBe('25');
+    expect(controlMeasuresSymbolSet.id).toBe('control-measures');
+    expect(controlMeasuresSymbolSet.name).toBe('Control Measures');
+
+    const entries = Object.entries(controlMeasuresSymbolSet.entities ?? {});
+    expect(entries.length).toBe(35);
+    expect(entries.length).toBeGreaterThanOrEqual(25);
+    expect(entries.length).toBeLessThanOrEqual(35);
+
+    let bottomTipCount = 0;
+    let centerCount = 0;
+
+    for (const [key, def] of entries) {
+      expect(def.code).toBe(key);
+      expect(def.code).toMatch(/^[0-9]{6}$/);
+      expect(def.name.trim().length).toBeGreaterThan(0);
+      expect(def.layout, `${def.code} layout`).toBe('unframed');
+      expect(
+        def.anchor === 'bottom-tip' || def.anchor === 'center',
+        `${def.code} explicit geospatial anchor`,
+      ).toBe(true);
+      expect(getEntityName('25', def.code)).toBe(def.name);
+      expect(getCoreEntityName('25', def.code)).toBeUndefined();
+      if (def.anchor === 'bottom-tip') bottomTipCount += 1;
+      if (def.anchor === 'center') centerCount += 1;
+    }
+
+    expect(bottomTipCount).toBe(25);
+    expect(centerCount).toBe(10);
+
+    // sets/all has all 11 sets; sets/core remains strictly frozen at 7 v0.1 sets
+    expect(allSymbolSets).toHaveLength(11);
+    expect(allSymbolSets.slice(0, 7)).toEqual(coreSymbolSets);
+    expect(allSymbolSets.map((set) => set.code)).toEqual([
+      '01',
+      '02',
+      '10',
+      '15',
+      '20',
+      '30',
+      '35',
+      '05',
+      '25',
+      '40',
+      '60',
+    ]);
+    expect(coreSymbolSets).toHaveLength(7);
+    expect(coreSymbolSets.map((set) => set.code)).not.toContain('25');
+  });
+
+  it('validates all 35 Control Measure entities across all 4 primary affiliations and all 4 built-in themes (unframed, halos, anchors, MapLibre offsets)', () => {
+    const entries = Object.values(controlMeasuresSymbolSet.entities ?? {});
+
+    for (const entityDef of entries) {
+      for (const standardIdentity of PRIMARY_AFFILIATIONS) {
+        const sidc = buildSidc({
+          standardIdentity,
+          symbolSet: '25',
+          entityCode: entityDef.code,
+        });
+
+        for (const theme of THEME_NAMES) {
+          const result = renderSymbol(sidc, {
+            size: 64,
+            theme,
+            sets: [controlMeasuresSymbolSet],
+          });
+          const label = `25:${entityDef.code}:id=${standardIdentity}:theme=${theme}`;
+
+          expect(result.fallback, label).toBe(false);
+          expect(result.ariaLabel, label).toBe(describeSidc(sidc));
+          assertSafeXml(result.svg);
+
+          // Unframed contract: no enclosing affiliation frame-group
+          expect(findElementsByAttr(result.ast, 'data-layer', 'frame-group'), label).toHaveLength(
+            0,
+          );
+          const mainIconGroups = findElementsByAttr(result.ast, 'data-layer', 'main-icon');
+          expect(mainIconGroups, label).toHaveLength(1);
+
+          // Halo emission: present on low-light / high-contrast / monochrome, absent on default standard
+          const halos = findElementsByAttr(result.ast, 'data-layer', 'control-measure-halo');
+          if (theme === 'standard') {
+            expect(halos.length, label).toBe(0);
+          } else {
+            expect(halos.length, label).toBeGreaterThanOrEqual(1);
+          }
+
+          // Exact geospatial anchor and MapLibre offset contract
+          const [dx, dy] = computeMapLibreIconOffset(result.width, result.height, result.anchor);
+          expect(
+            Math.abs(dx),
+            `${label}: horizontal offset should be centered`,
+          ).toBeLessThanOrEqual(0.05);
+          if (entityDef.anchor === 'bottom-tip') {
+            // Tip sits at y=155 (55 base units below center 100); at 64px scale = 0.4 => dy = -22
+            expect(dy, `${label}: bottom-tip vertical offset`).toBeCloseTo(-22, 1);
+            expect(result.anchor.y, `${label}: anchor near bottom`).toBeGreaterThan(
+              result.height * 0.75,
+            );
+          } else {
+            expect(Math.abs(dy), `${label}: center vertical offset`).toBeLessThanOrEqual(0.05);
+            expect([dx, dy], `${label}: exact zero MapLibre offset`).toEqual([0, 0]);
+          }
+
+          // Legible typography in main icon
+          const mainIconGroup = mainIconGroups[0];
+          if (mainIconGroup !== undefined) {
+            for (const textNode of findElementsByTag(mainIconGroup, 'text')) {
+              const fs = Number(textNode.attrs?.['font-size'] ?? 0);
+              expect(fs, `${label}: main-icon font-size`).toBeGreaterThanOrEqual(18);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('supports Planned/Anticipated dashes, fill:false, halo overrides, css-vars, optical sizing (20px–64px), and legacy 2525C Set 25 conversion', () => {
+    const checkpointSidc = buildSidc({
+      symbolSet: '25',
+      entityCode: '130300',
+      status: SIDC_STATUSES.PLANNED_ANTICIPATED_SUSPECT,
+    });
+    const trpSidc = buildSidc({
+      symbolSet: '25',
+      entityCode: '240602',
+    });
+
+    // Planned/Anticipated dashed state & css-vars mode
+    const planned = renderSymbol(checkpointSidc, {
+      theme: 'low-light',
+      themeMode: 'css-vars',
+      sets: [controlMeasuresSymbolSet],
+    });
+    expect(planned.fallback).toBe(false);
+    expect(planned.svg).toContain('stroke-dasharray="10 6"');
+    expect(planned.svg).toContain('var(--msi-frame-stroke-');
+    expect(planned.svg).toContain('data-layer="control-measure-halo"');
+    assertSafeXml(planned.svg);
+
+    // Explicit halo: true on standard theme emits halo; halo: false suppresses halo on low-light
+    const standardWithHalo = renderSymbol(trpSidc, {
+      theme: 'standard',
+      halo: true,
+      sets: [controlMeasuresSymbolSet],
+    });
+    expect(standardWithHalo.svg).toContain('data-layer="control-measure-halo"');
+
+    const lowLightNoHalo = renderSymbol(trpSidc, {
+      theme: 'low-light',
+      halo: false,
+      sets: [controlMeasuresSymbolSet],
+    });
+    expect(lowLightNoHalo.svg).not.toContain('data-layer="control-measure-halo"');
+
+    // fill: false strips affiliation fill cleanly
+    const noFill = renderSymbol(trpSidc, {
+      theme: 'standard',
+      fill: false,
+      sets: [controlMeasuresSymbolSet],
+    });
+    expect(noFill.svg).not.toContain('#80E0FF');
+
+    // Automatic opticalSizing across 20px–64px preserves exact MapLibre offsets and converges at 64px
+    for (const size of [20, 24, 32, 48, 64] as const) {
+      const scale = size / 160;
+      const optCkp = renderSymbol(checkpointSidc, {
+        size,
+        theme: 'low-light',
+        sets: [controlMeasuresSymbolSet],
+      });
+      const linCkp = renderSymbol(checkpointSidc, {
+        size,
+        theme: 'low-light',
+        opticalSizing: false,
+        sets: [controlMeasuresSymbolSet],
+      });
+
+      const [dx, dy] = computeMapLibreIconOffset(optCkp.width, optCkp.height, optCkp.anchor);
+      expect(Math.abs(dx)).toBeLessThanOrEqual(0.05);
+      expect(dy).toBeCloseTo(-55 * scale, 1);
+
+      if (size < 64) {
+        expect(optCkp.viewBox.width).toBeGreaterThan(linCkp.viewBox.width);
+      } else {
+        expect(optCkp.svg).toBe(linCkp.svg);
+      }
+    }
+
+    // Legacy 15-char 2525C Control Measure vectors resolve to curated non-fallback graphics
+    const renderer = createRenderer({ sets: allSymbolSets });
+    const legacyVectors = [
+      { sidc15: 'GFGPGPPK-------', expectedAria: 'Friendly Checkpoint' },
+      { sidc15: 'GFGPGPPW-------', expectedAria: 'Friendly Waypoint' },
+      { sidc15: 'GFGPGPLZ-------', expectedAria: 'Friendly Landing Zone' },
+      { sidc15: 'GFGPGPO--------', expectedAria: 'Friendly Observation Post/Outpost' },
+      { sidc15: 'GHFPPTS--------', expectedAria: 'Hostile Point/Single Target' },
+      { sidc15: 'GHFPPTN--------', expectedAria: 'Hostile Nuclear Target' },
+      { sidc15: 'GFFPPTR--------', expectedAria: 'Friendly Target Reference Point' },
+      { sidc15: 'GHMPOM---------', expectedAria: 'Hostile Minefield Point' },
+      { sidc15: 'GFSPPY---------', expectedAria: 'Friendly Casualty Collection Point' },
+      { sidc15: 'GFSPPF---------', expectedAria: 'Friendly Forward Arming and Refueling Point' },
     ] as const;
 
     for (const { sidc15, expectedAria } of legacyVectors) {

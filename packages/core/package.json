@@ -65,6 +65,10 @@
       "types": "./dist/sets/core.d.ts",
       "import": "./dist/sets/core.js"
     },
+    "./sets/all": {
+      "types": "./dist/sets/all.d.ts",
+      "import": "./dist/sets/all.js"
+    },
     "./sets/air": {
       "types": "./dist/sets/air.d.ts",
       "import": "./dist/sets/air.js"
@@ -88,6 +92,10 @@
     "./sets/land-installations": {
       "types": "./dist/sets/land-installations.d.ts",
       "import": "./dist/sets/land-installations.js"
+    },
+    "./sets/control-measures": {
+      "types": "./dist/sets/control-measures.d.ts",
+      "import": "./dist/sets/control-measures.js"
     },
     "./sets/sea-surface": {
       "types": "./dist/sets/sea-surface.d.ts",
