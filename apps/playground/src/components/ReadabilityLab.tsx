@@ -16,8 +16,8 @@ import {
   type CatalogFilterId,
   DISPLAY_SURFACES,
   type DisplaySurface,
+  getSetShortLabel,
   type PlaygroundSymbolSet,
-  SET_SHORT_LABELS,
   SURFACE_BY_ID,
 } from '../catalog-data.js';
 
@@ -395,8 +395,8 @@ const LAB_FILTER_PILLS: readonly {
 }[] = [
   { id: 'all', label: 'All Sets', count: READABILITY_STRESS_CASES.length },
   ...ALL_SET_LIST.map((setDef) => ({
-    id: setDef.code as PlaygroundSymbolSet,
-    label: SET_SHORT_LABELS[setDef.code as PlaygroundSymbolSet],
+    id: setDef.code,
+    label: getSetShortLabel(setDef),
     count: READABILITY_STRESS_CASES.filter(
       (item) => item.kind === 'mil-std' && item.symbolSet === setDef.code,
     ).length,

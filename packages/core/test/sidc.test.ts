@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSidc,
   CORE_SYMBOL_SETS,
+  createSymbolRegistry,
   decodeHqTaskForceDummy,
   describeSidc,
   encodeHqTaskForceDummy,
@@ -12,6 +13,7 @@ import {
   isValidSymbolSet,
   type ParsedSidc,
   parseSidc,
+  renderSymbol,
   resolveEffectiveIdentity,
   SIDC_AMPLIFIERS,
   SIDC_CONTEXTS,
@@ -28,8 +30,10 @@ import {
   type SidcStatus,
   type SidcSymbolSet,
   type SidcVersion,
+  type SymbolSetDefinition,
   validateSidc,
 } from '../src/index.js';
+import { landUnitSymbolSet } from '../src/sets/land-unit.js';
 
 describe('20-digit SIDC parser, validator, builder, and ARIA descriptions', () => {
   describe('valid parsing and round-trip across all 7 Core Tactical Pack symbol sets', () => {
@@ -810,6 +814,86 @@ describe('20-digit SIDC parser, validator, builder, and ARIA descriptions', () =
       expect(describeSidc('99999999999999999999')).toBe('Unknown Tactical Symbol');
       expect(describeSidc(null as unknown as string)).toBe('Unknown Tactical Symbol');
       expect(describeSidc({} as unknown as ParsedSidc)).toBe('Unknown Tactical Symbol');
+
+      // Malformed ParsedSidc without valid `raw` is rejected consistently with renderSymbol
+      const bogusParsed = {
+        raw: 'not-a-valid-20-digit',
+        context: '0',
+        standardIdentity: '3',
+        symbolSet: '10',
+        status: '0',
+        hqTaskForceDummy: '0',
+        amplifier: '00',
+        entityCode: '121100',
+      } as unknown as ParsedSidc;
+      expect(describeSidc(bogusParsed)).toBe('Unknown Tactical Symbol');
+      expect(() => renderSymbol(bogusParsed)).toThrow(RangeError);
+    });
+
+    it('supports { sets, registry } options matching renderSymbol without falling back to unrelated sets', () => {
+      const infantrySidc = buildSidc({
+        standardIdentity: '3',
+        symbolSet: '10',
+        entityCode: '121100',
+      });
+      const airRotarySidc = buildSidc({
+        standardIdentity: '6',
+        symbolSet: '01',
+        entityCode: '110200',
+      });
+      const customSidc = buildSidc({
+        standardIdentity: '3',
+        symbolSet: '10',
+        entityCode: '999001',
+      });
+
+      const customSet: SymbolSetDefinition = {
+        code: '10',
+        id: 'custom-land',
+        name: 'Custom Land',
+        entities: {
+          '999001': {
+            code: '999001',
+            name: 'Autonomous Recon',
+            render: [],
+          },
+        },
+      };
+
+      // Scoped { sets: [landUnitSymbolSet] } resolves Land Unit and aligns with renderSymbol
+      expect(describeSidc(infantrySidc, { sets: [landUnitSymbolSet] })).toBe(
+        'Friendly Infantry Unit',
+      );
+      expect(describeSidc(infantrySidc, { sets: [landUnitSymbolSet] })).toBe(
+        renderSymbol(infantrySidc, { sets: [landUnitSymbolSet] }).ariaLabel,
+      );
+
+      // Unregistered symbol set under scoped { sets } degrades to fallback noun (matching renderSymbol)
+      expect(describeSidc(airRotarySidc, { sets: [landUnitSymbolSet] })).toBe('Hostile Air Track');
+      expect(describeSidc(airRotarySidc, { sets: [landUnitSymbolSet] })).toBe(
+        renderSymbol(airRotarySidc, { sets: [landUnitSymbolSet] }).ariaLabel,
+      );
+
+      // Pre-built registry and overlaid sets work identically to renderSymbol
+      const registry = createSymbolRegistry([landUnitSymbolSet]);
+      expect(describeSidc(infantrySidc, { registry })).toBe('Friendly Infantry Unit');
+      expect(describeSidc(customSidc, { registry, sets: [customSet] })).toBe(
+        'Friendly Autonomous Recon Unit',
+      );
+      expect(describeSidc(customSidc, { registry, sets: [customSet] })).toBe(
+        renderSymbol(customSidc, { registry, sets: [customSet] }).ariaLabel,
+      );
+
+      // Explicit entityNameResolver takes precedence over registry/sets
+      expect(
+        describeSidc(infantrySidc, {
+          sets: [landUnitSymbolSet],
+          entityNameResolver: () => 'Override Recon',
+        }),
+      ).toBe('Friendly Override Recon Unit');
+
+      // Empty sets array scopes strictly to empty registry (matching renderSymbol(..., { sets: [] }))
+      expect(describeSidc(infantrySidc, { sets: [] })).toBe('Friendly Land Unit');
     });
   });
 });

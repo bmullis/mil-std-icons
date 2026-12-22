@@ -139,6 +139,10 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       'Phishing/Social Engineering',
       'Critical Infrastructure/SCADA Node',
       'Data Exfiltration/Breach',
+      // Standalone sidc/entities.ts fallback-only names (must NOT be pulled in by renderSymbol)
+      'Airborne Early Warning Aircraft',
+      'Target Acquisition Field Artillery',
+      'Armored Anti-Tank',
     ];
 
     for (const marker of forbiddenFromOtherSets) {

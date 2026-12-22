@@ -1,35 +1,21 @@
-import { BASE_NOMINAL_SIZE, padBBox } from '../renderer/geometry.js';
+import { renderSvgEnvelope } from '../renderer/envelope.js';
 import {
-  applyOpticalSizingToTokens,
-  assertValidDetailLevel,
-  assertValidOpticalSizing,
-  computeOpticalSizing,
   resolveOpticalFontSize,
   resolveOpticalFontWeight,
   resolveOpticalIconStrokeWidth,
 } from '../renderer/optical.js';
-import type { AnchorPoint, ViewBox } from '../renderer/render.js';
 import {
   type SvgAttributes,
   type SvgChildNode,
   type SvgElementNode,
-  serializeSvg,
   svgCircle,
-  svgDocument,
   svgGroup,
   svgLine,
   svgPath,
   svgPolygon,
   svgRect,
   svgTextElement,
-  svgTitle,
 } from '../svg/index.js';
-import {
-  resolveThemeTokens,
-  type ThemeMode,
-  type ThemeName,
-  type ThemePalette,
-} from '../themes/index.js';
 import type { ResolvedThemeTokens } from '../themes/types.js';
 import type {
   CotTacticalMarkerDefinition,
@@ -38,14 +24,6 @@ import type {
   RenderCotSymbolOptions,
   RenderCotSymbolResult,
 } from './types.js';
-
-const DEFAULT_RENDER_SIZE = 64;
-const SVG_XMLNS = 'http://www.w3.org/2000/svg';
-
-function roundPixel(value: number): number {
-  const rounded = Math.round(value * 100) / 100;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
 
 function roundStroke(value: number): number {
   return Math.round(value * 100) / 100;
@@ -458,8 +436,8 @@ function renderMarkerOuterLayer(
 }
 
 /**
- * Renders a non-atom Tactical Marker (or generic fallback marker) through the same XSS-safe SVG AST
- * and dual-mode Theme pipeline used by `renderSymbol`.
+ * Renders a non-atom Tactical Marker (or generic fallback marker) through the same deep SVG render
+ * envelope and dual-mode Theme pipeline used by `renderSymbol`.
  */
 export function renderTacticalMarker(
   rawCotType: string,
@@ -467,36 +445,12 @@ export function renderTacticalMarker(
   options: RenderCotSymbolOptions = {},
   explicitFallback = false,
 ): RenderCotSymbolResult {
-  const size = options.size ?? DEFAULT_RENDER_SIZE;
-  if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
-    throw new RangeError(`Invalid size ${String(size)}: expected a finite number > 0.`);
-  }
-  assertValidOpticalSizing(options.opticalSizing);
-  assertValidDetailLevel(options.detail);
-
-  const theme: ThemeName | ThemePalette = options.theme ?? 'standard';
-  const themeMode: ThemeMode = options.themeMode ?? 'resolved';
-  const opticalSizing = options.opticalSizing ?? true;
-  const showFill = options.fill ?? true;
-  const showFrame = options.frame ?? true;
-
   const resolved =
     explicitFallback || parsedCot === undefined
       ? { definition: FALLBACK_MARKER_DEFINITION, isFallback: true }
       : resolveTacticalMarkerDefinition(parsedCot.normalized);
 
   const { definition, isFallback } = resolved;
-  const baseTokens = resolveThemeTokens(theme, themeMode, definition.paletteKey, {
-    halo: options.halo,
-    strokeWidth: options.strokeWidth,
-  });
-  const optical = computeOpticalSizing(
-    size,
-    baseTokens.strokeWidth,
-    baseTokens.haloWidth,
-    opticalSizing,
-  );
-  const tokens = applyOpticalSizingToTokens(baseTokens, optical);
 
   const defaultLabel = isFallback
     ? parsedCot !== undefined
@@ -505,58 +459,32 @@ export function renderTacticalMarker(
     : definition.name;
   const ariaLabel = options.ariaLabel ?? defaultLabel;
 
-  const padding = Math.ceil(tokens.strokeWidth / 2 + tokens.haloWidth + 4);
-  const padded = padBBox(definition.bounds, padding);
-  const viewBox: ViewBox = {
-    minX: padded.minX,
-    minY: padded.minY,
-    width: padded.maxX - padded.minX,
-    height: padded.maxY - padded.minY,
-  };
-
-  const scale = size / BASE_NOMINAL_SIZE;
-  const width = roundPixel(viewBox.width * scale);
-  const height = roundPixel(viewBox.height * scale);
-  const anchor: AnchorPoint = {
-    x: roundPixel((definition.anchorBase.x - viewBox.minX) * scale),
-    y: roundPixel((definition.anchorBase.y - viewBox.minY) * scale),
-  };
-
-  const children: SvgChildNode[] = [
-    svgTitle(ariaLabel),
-    ...renderMarkerOuterLayer(definition, tokens, showFill, showFrame),
-    svgGroup(
-      {
-        'data-layer': 'marker-icon',
+  const envelope = renderSvgEnvelope({
+    options,
+    colorIdentity: definition.paletteKey,
+    build: ({ tokens, fill: showFill, frame: showFrame }) => ({
+      ariaLabel,
+      bbox: definition.bounds,
+      anchorBase: definition.anchorBase,
+      layers: [
+        ...renderMarkerOuterLayer(definition, tokens, showFill, showFrame),
+        svgGroup(
+          {
+            'data-layer': 'marker-icon',
+            'data-marker': definition.code,
+          },
+          definition.renderInner(tokens),
+        ),
+      ],
+      rootAttrs: {
+        'data-cot-type': parsedCot?.normalized ?? 'unknown',
         'data-marker': definition.code,
       },
-      definition.renderInner(tokens),
-    ),
-  ];
-
-  const ast = svgDocument(
-    {
-      xmlns: SVG_XMLNS,
-      viewBox: `${viewBox.minX} ${viewBox.minY} ${viewBox.width} ${viewBox.height}`,
-      width,
-      height,
-      role: 'img',
-      'aria-label': ariaLabel,
-      'data-cot-type': parsedCot?.normalized ?? 'unknown',
-      'data-marker': definition.code,
-      'data-theme': tokens.themeName,
-    },
-    children,
-  );
+    }),
+  });
 
   return {
-    svg: serializeSvg(ast),
-    ast,
-    width,
-    height,
-    anchor,
-    viewBox,
-    ariaLabel,
+    ...envelope,
     fallback: isFallback,
     cotType: rawCotType,
     markerCode: definition.code,

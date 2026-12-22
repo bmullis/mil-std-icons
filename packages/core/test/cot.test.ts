@@ -1009,4 +1009,23 @@ describe('createCotRenderer scoped tree-shakeable factory', () => {
     expect(xss.fallback).toBe(true);
     expect(xss.svg).not.toContain('<script');
   });
+
+  it('validates idPrefix, size, opticalSizing, and detail consistently on non-atom markers via the shared render envelope', () => {
+    expect(() => renderCotSymbol('b-a-o-tbl', { idPrefix: 'bad id' })).toThrow(RangeError);
+    expect(() => renderCotSymbol('b-a-o-tbl', { idPrefix: 'a" onclick="alert(1)' })).toThrow(
+      RangeError,
+    );
+    expect(() => renderCotSymbol('b-a-o-tbl', { size: 0 })).toThrow(RangeError);
+    expect(() =>
+      renderCotSymbol('b-a-o-tbl', { opticalSizing: 'yes' as unknown as boolean }),
+    ).toThrow(RangeError);
+    expect(() => renderCotSymbol('b-a-o-tbl', { detail: 'minimal' as unknown as 'full' })).toThrow(
+      RangeError,
+    );
+
+    // Valid idPrefix succeeds cleanly on non-atom tactical markers
+    const okMarker = renderCotSymbol('b-a-o-tbl', { idPrefix: 'marker-1' });
+    assertWellFormedSafeSvgXml(okMarker.svg);
+    expect(okMarker.markerCode).toBe('b-a-o-tbl');
+  });
 });

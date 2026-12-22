@@ -1,6 +1,7 @@
 import { renderSymbol } from '@mil-std-icons/core';
 import { forwardRef, type ReactElement, type SVGProps } from 'react';
 import { renderSvgDocumentToReact } from './ast-to-react.js';
+import { splitSymbolComponentProps } from './split-props.js';
 import type { TacSymbolProps } from './types.js';
 
 /**
@@ -9,48 +10,10 @@ import type { TacSymbolProps } from './types.js';
  */
 export const TacSymbol = forwardRef<SVGSVGElement, TacSymbolProps>(
   function TacSymbol(props, ref): ReactElement<SVGProps<SVGSVGElement>> {
-    const {
-      sidc,
-      size,
-      theme,
-      themeMode,
-      mode,
-      ariaLabel,
-      includeTitle = true,
-      fill,
-      frame,
-      halo,
-      strokeWidth,
-      opticalSizing,
-      detail,
-      idPrefix,
-      destroyedCrossOut,
-      hqAnchor,
-      registry,
-      sets,
-      'aria-label': ariaLabelAttr,
-      ...svgProps
-    } = props;
+    const { sidc, ...baseProps } = props;
+    const { renderOptions, includeTitle, svgProps } = splitSymbolComponentProps(baseProps);
 
-    const effectiveAriaLabel = ariaLabel ?? ariaLabelAttr;
-
-    const rendered = renderSymbol(sidc, {
-      size,
-      theme,
-      themeMode: themeMode ?? mode,
-      ariaLabel: effectiveAriaLabel,
-      fill,
-      frame,
-      halo,
-      strokeWidth,
-      opticalSizing,
-      detail,
-      idPrefix,
-      destroyedCrossOut,
-      hqAnchor,
-      registry,
-      sets,
-    });
+    const rendered = renderSymbol(sidc, renderOptions);
 
     return renderSvgDocumentToReact(rendered.ast, {
       includeTitle,

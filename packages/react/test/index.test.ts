@@ -501,4 +501,80 @@ describe('<CotSymbol />', () => {
       warnSpy.mockRestore();
     }
   });
+
+  it('forwards all derived RenderSymbolOptions cleanly on <TacSymbol /> and <CotSymbol /> without leaking non-SVG props', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      const destroyedHqSidc = buildSidc({
+        symbolSet: SIDC_SYMBOL_SETS.LAND_UNIT,
+        status: '4',
+        hqTaskForceDummy: SIDC_HQ_TASK_FORCE_DUMMY.HEADQUARTERS,
+        entityCode: '121100',
+      });
+
+      const tacHtml = renderToStaticMarkup(
+        createElement(TacSymbol, {
+          sidc: destroyedHqSidc,
+          size: 48,
+          theme: 'low-light',
+          themeMode: 'resolved',
+          fill: false,
+          frame: true,
+          halo: 5,
+          strokeWidth: 4.5,
+          opticalSizing: false,
+          detail: 'compact',
+          destroyedCrossOut: false,
+          hqAnchor: 'center',
+          idPrefix: 'tac-opt-1',
+          sets: [landUnitSymbolSet],
+          'aria-label': 'Forwarded Aria Label',
+          className: 'forwarded-svg',
+        }),
+      );
+
+      expect(tacHtml).toContain('aria-label="Forwarded Aria Label"');
+      expect(tacHtml).toContain('class="forwarded-svg"');
+      expect(tacHtml).not.toContain('data-layer="status-destroyed-cross"');
+      expect(tacHtml).not.toContain('destroyedCrossOut');
+      expect(tacHtml).not.toContain('hqAnchor');
+      expect(tacHtml).not.toContain('themeMode');
+      expect(tacHtml).not.toContain('halo=');
+      expect(tacHtml).not.toContain('opticalSizing');
+      expect(tacHtml).not.toContain('idPrefix');
+      expect(tacHtml).not.toMatch(/\bsets=/);
+      expect(tacHtml).not.toMatch(/\bframe=/);
+
+      const cotHtml = renderToStaticMarkup(
+        createElement(CotSymbol, {
+          cotType: 'b-a-o-tbl',
+          size: 48,
+          theme: 'standard',
+          mode: 'css-vars',
+          halo: true,
+          strokeWidth: 5,
+          opticalSizing: false,
+          detail: 'compact',
+          idPrefix: 'cot-opt-1',
+          'aria-label': 'Forwarded CoT Label',
+        }),
+      );
+
+      expect(cotHtml).toContain('aria-label="Forwarded CoT Label"');
+      expect(cotHtml).toContain('--msi-');
+      expect(cotHtml).toContain('data-layer="marker-halo"');
+      expect(cotHtml).not.toContain('mode=');
+      expect(cotHtml).not.toContain('halo=');
+      expect(cotHtml).not.toContain('idPrefix');
+      expect(cotHtml).not.toContain('opticalSizing');
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });

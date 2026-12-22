@@ -13,6 +13,7 @@ import {
   type SidcKnownAmplifier,
   type SidcStandardIdentity,
   type SidcStatus,
+  type SidcSymbolSet,
   type SymbolSetDefinition,
   THEME_NAMES,
   THEMES,
@@ -26,25 +27,20 @@ import {
 } from '@mil-std-icons/core/cot';
 import { allSymbolSets } from '@mil-std-icons/core/sets/all';
 
-export type PlaygroundSymbolSet =
-  '01' | '02' | '05' | '10' | '15' | '20' | '25' | '30' | '35' | '40' | '60';
+export const ALL_SET_LIST: readonly SymbolSetDefinition[] = [...allSymbolSets].sort((a, b) =>
+  a.code.localeCompare(b.code),
+);
 
-const PLAYGROUND_SYMBOL_SET_CODES = new Set<string>([
-  '01',
-  '02',
-  '05',
-  '10',
-  '15',
-  '20',
-  '25',
-  '30',
-  '35',
-  '40',
-  '60',
-]);
+export type PlaygroundSymbolSet = SidcSymbolSet;
+
+export const PLAYGROUND_SYMBOL_SET_CODES: readonly PlaygroundSymbolSet[] = ALL_SET_LIST.map(
+  (setDef) => setDef.code,
+);
+
+const PLAYGROUND_SYMBOL_SET_CODE_SET = new Set<string>(PLAYGROUND_SYMBOL_SET_CODES);
 
 export function isPlaygroundSymbolSet(code: string): code is PlaygroundSymbolSet {
-  return PLAYGROUND_SYMBOL_SET_CODES.has(code);
+  return PLAYGROUND_SYMBOL_SET_CODE_SET.has(code);
 }
 
 export type DisplaySurface = 'light' | 'dark' | 'low-light-toc';
@@ -142,10 +138,6 @@ export const THEME_MODE_OPTIONS: readonly { readonly id: ThemeMode; readonly lab
   { id: 'css-vars', label: 'CSS Vars' },
 ];
 
-export const ALL_SET_LIST: readonly SymbolSetDefinition[] = [...allSymbolSets].sort((a, b) =>
-  a.code.localeCompare(b.code),
-);
-
 export const allRegistry: IconRegistry = createSymbolRegistry(allSymbolSets);
 
 export interface MilStdCatalogItem {
@@ -211,25 +203,28 @@ export const ALL_CATALOG_ITEMS: readonly CatalogItem[] = [
   ...COT_MARKER_CATALOG_ITEMS,
 ];
 
-export const SET_SHORT_LABELS: Readonly<Record<PlaygroundSymbolSet, string>> = {
-  '01': '01 Air',
-  '02': '02 Air Missile',
-  '05': '05 Space',
-  '10': '10 Land Unit',
-  '15': '15 Land Equipment',
+const SET_SHORT_LABEL_OVERRIDES: Readonly<Partial<Record<SidcSymbolSet, string>>> = {
   '20': '20 Installations',
-  '25': '25 Control Measures',
-  '30': '30 Sea Surface',
   '35': '35 Subsurface',
-  '40': '40 Activities',
-  '60': '60 Cyberspace',
 };
+
+export const SET_SHORT_LABELS: Readonly<Partial<Record<PlaygroundSymbolSet, string>>> =
+  Object.fromEntries(
+    ALL_SET_LIST.map((setDef) => [
+      setDef.code,
+      SET_SHORT_LABEL_OVERRIDES[setDef.code] ?? `${setDef.code} ${setDef.name}`,
+    ]),
+  );
+
+export function getSetShortLabel(setDef: Pick<SymbolSetDefinition, 'code' | 'name'>): string {
+  return SET_SHORT_LABELS[setDef.code] ?? `${setDef.code} ${setDef.name}`;
+}
 
 export const CATALOG_FILTER_PILLS: readonly CatalogFilterPill[] = [
   { id: 'all', label: 'All', count: ALL_CATALOG_ITEMS.length },
   ...ALL_SET_LIST.map((setDef) => ({
-    id: setDef.code as PlaygroundSymbolSet,
-    label: SET_SHORT_LABELS[setDef.code as PlaygroundSymbolSet],
+    id: setDef.code,
+    label: getSetShortLabel(setDef),
     count: Object.keys(setDef.entities ?? {}).length,
   })),
   { id: 'cot', label: 'CoT Markers', count: COT_MARKER_CATALOG_ITEMS.length },

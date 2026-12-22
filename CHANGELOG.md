@@ -10,10 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking (`v0.3.0`) — Severed `@mil-std-icons/core/maplibre` → `@mil-std-icons/core/cot` static coupling:** Removed `CotSymbolInput` (`{ cotType }`) from `MapLibreSymbolInput` and `sidcOptions` from `MapLibreRasterizeOptions` so consumers importing `@mil-std-icons/core/maplibre` no longer silently bundle CoT mapping/marker tables or all 11 symbol sets (`sets/all`). Callers rendering CoT types for MapLibre should pass `renderCotSymbol(cotType, { themeMode: 'resolved', ... })` (or a scoped `createCotRenderer(...)` result) directly as a `PreRenderedSymbolInput`.
+- **Breaking (`v0.3.0`) — Narrowed Root `@mil-std-icons/core` Renderer Exports:** Collapsed `renderSymbol` and non-atom CoT `renderTacticalMarker` onto a single internal SVG render envelope (`packages/core/src/renderer/envelope.ts`) and pruned internal optical/validator/low-level renderer helpers (`applyOpticalSizingToTokens`, `assertValidDetailLevel`, `assertValidOpticalSizing`, `resolveOptical*`, raw curve/cap/threshold constants, `composeExteriorFeatures`, `resolveFrameContour`, `renderFrameNodes`, `measureSvgNodesBounds`, etc.) from the root entrypoint. High-level public APIs (`renderSymbol`, `createRenderer`, `computeOpticalSizing`, `buildFrameGeometry`, `CONSTRUCTION_OCTAGON`, `FRAME_SAFE_ZONE`, and their public TypeScript interfaces) remain exported.
+- **Canonical SIDC Input Resolution & Derived React Props:** Unified `string | ParsedSidc` input validation across `renderSymbol`, `sidcToCot`, and `describeSidc`, derived `@mil-std-icons/react`'s `SymbolComponentBaseProps` directly from `@mil-std-icons/core`'s `RenderSymbolOptions`, and routed `<TacSymbol />` and `<CotSymbol />` through a single internal option-splitting helper.
 
 ### Added
 
 - **Scoped, Tree-Shakeable `createCotRenderer` (`@mil-std-icons/core/cot`):** Added `createCotRenderer(defaults?)` (returning `CotSymbolRenderer`, mirroring `createRenderer`) with zero static reference to `allSymbolSets`, enabling consumers bundling a subset of symbol sets (such as `[landUnitSymbolSet]`) to completely tree-shake out unused symbol sets while keeping `renderCotSymbol()` as the zero-config 11-set convenience entrypoint.
+- **Aligned `describeSidc(input, { sets, registry, entityNameResolver })` (`@mil-std-icons/core`):** Extended `describeSidc` to accept `{ sets, registry }` matching `renderSymbol`'s option shape while preserving standalone built-in entity resolution when omitted, routing `renderSymbol` through the unified description seam without pulling `sidc/entities.ts` into tree-shaken renderer bundles.
 
 ## [0.2.0] - 2026-12-21
 

@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_NOMINAL_SIZE,
   buildSidc,
   CORE_SYMBOL_SETS,
   computeOpticalSizing,
   createRenderer,
-  DETAIL_LEVELS,
   type DetailLevel,
   type IconRenderContext,
-  isDetailLevel,
-  OPTICAL_MAX_FINE_STROKE,
-  OPTICAL_MAX_FRAME_STROKE,
-  OPTICAL_MAX_HALO_WIDTH,
-  OPTICAL_MAX_ICON_STROKE,
   renderSymbol,
-  resolveDetailVisibility,
   SIDC_AMPLIFIERS,
   SIDC_CONTEXTS,
   SIDC_HQ_TASK_FORCE_DUMMY,
@@ -37,6 +29,12 @@ import {
   unframedFill,
   unframedHaloStroke,
 } from '../src/sets-helpers.js';
+
+const NOMINAL_BASE_SIZE = 160;
+const SPEC_MAX_FRAME_STROKE = 11.5;
+const SPEC_MAX_ICON_STROKE = 8.8;
+const SPEC_MAX_FINE_STROKE = 7.0;
+const SPEC_MAX_HALO_WIDTH = 9.5;
 
 function findElementsByAttr(
   node: SvgChildNode,
@@ -229,7 +227,7 @@ describe('Optical Sizing Engine (ADR-0002 / Study Section 5)', () => {
         size,
         sets: [landUnitSymbolSet],
       });
-      const scale = size / BASE_NOMINAL_SIZE;
+      const scale = size / NOMINAL_BASE_SIZE;
 
       const frameEl = findElementsByAttr(rendered.ast, 'data-layer', 'frame')[0];
       const mainIconGroup = findElementsByAttr(rendered.ast, 'data-layer', 'main-icon')[0];
@@ -323,10 +321,10 @@ describe('Optical Sizing Engine (ADR-0002 / Study Section 5)', () => {
     const haloStrokeW = getStrokeWidthNumber(haloEl);
     const effectiveHalo = (haloStrokeW - frameW) / 2;
 
-    expect(frameW).toBeLessThanOrEqual(OPTICAL_MAX_FRAME_STROKE);
-    expect(frameW).toBe(OPTICAL_MAX_FRAME_STROKE);
-    expect(effectiveHalo).toBeLessThanOrEqual(OPTICAL_MAX_HALO_WIDTH);
-    expect(effectiveHalo).toBeCloseTo(OPTICAL_MAX_HALO_WIDTH, 2);
+    expect(frameW).toBeLessThanOrEqual(SPEC_MAX_FRAME_STROKE);
+    expect(frameW).toBe(SPEC_MAX_FRAME_STROKE);
+    expect(effectiveHalo).toBeLessThanOrEqual(SPEC_MAX_HALO_WIDTH);
+    expect(effectiveHalo).toBeCloseTo(SPEC_MAX_HALO_WIDTH, 2);
 
     // Optical typography boosts font-size by 1.25x at 20px and promotes context badge weight to 800
     expect(Number(mainTextEl?.attrs?.['font-size'])).toBeCloseTo(29 * 1.25, 2);
@@ -358,8 +356,8 @@ describe('Optical Sizing Engine (ADR-0002 / Study Section 5)', () => {
     const missileMain = findElementsByAttr(missile20.ast, 'data-layer', 'main-icon')[0];
     const missilePath = missileMain ? findFirstElementByTag(missileMain, 'path') : undefined;
     const missileLine = missileMain ? findFirstElementByTag(missileMain, 'line') : undefined;
-    expect(getStrokeWidthNumber(missilePath)).toBeLessThanOrEqual(OPTICAL_MAX_ICON_STROKE);
-    expect(getStrokeWidthNumber(missileLine)).toBeLessThanOrEqual(OPTICAL_MAX_FINE_STROKE);
+    expect(getStrokeWidthNumber(missilePath)).toBeLessThanOrEqual(SPEC_MAX_ICON_STROKE);
+    expect(getStrokeWidthNumber(missileLine)).toBeLessThanOrEqual(SPEC_MAX_FINE_STROKE);
 
     // Standard theme keeps haloWidth === 0 unless explicitly opted in
     const std20 = renderSymbol(INFANTRY_SIDC, {
@@ -404,75 +402,78 @@ describe('Optical Sizing Engine (ADR-0002 / Study Section 5)', () => {
 });
 
 describe('Opt-In Detail LOD (detail: full | auto | compact)', () => {
-  it('exposes DETAIL_LEVELS, isDetailLevel, and resolveDetailVisibility with spec-exact thresholds', () => {
-    expect(DETAIL_LEVELS).toEqual(['full', 'auto', 'compact']);
-    expect(isDetailLevel('full')).toBe(true);
-    expect(isDetailLevel('auto')).toBe(true);
-    expect(isDetailLevel('compact')).toBe(true);
-    expect(isDetailLevel('minimal')).toBe(false);
-    expect(isDetailLevel(null)).toBe(false);
-
-    // 'full' shows everything even at 16px
-    expect(resolveDetailVisibility('full', 16)).toEqual({
+  it('enforces exact detail: auto threshold boundaries (32px, 31px, 28px, 27px, 24px, 23px) and full/compact extremes through renderSymbol', () => {
+    // 'full' shows every layer even at 16px
+    const full16 = renderSymbol(FULL_STACK_SIDC, {
+      size: 16,
       detail: 'full',
-      showModifiers: true,
-      showLowerAmplifier: true,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
+      sets: [landUnitSymbolSet],
     });
+    expect(findElementsByAttr(full16.ast, 'data-layer', 'modifier-1')).toHaveLength(1);
+    expect(findElementsByAttr(full16.ast, 'data-layer', 'task-force-bracket')).toHaveLength(1);
+    expect(findElementsByAttr(full16.ast, 'data-layer', 'amplifier-upper')).toHaveLength(1);
 
-    // 'auto' threshold boundaries: 32px modifiers, 28px lower amp, 24px upper amp
-    expect(resolveDetailVisibility('auto', 32)).toEqual({
-      detail: 'auto',
-      showModifiers: true,
-      showLowerAmplifier: true,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
+    const mobFull16 = renderSymbol(MOBILITY_SIDC, {
+      size: 16,
+      detail: 'full',
+      sets: coreSymbolSets,
     });
-    expect(resolveDetailVisibility('auto', 31)).toEqual({
-      detail: 'auto',
-      showModifiers: false,
-      showLowerAmplifier: true,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
-    });
-    expect(resolveDetailVisibility('auto', 28)).toEqual({
-      detail: 'auto',
-      showModifiers: false,
-      showLowerAmplifier: true,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
-    });
-    expect(resolveDetailVisibility('auto', 27)).toEqual({
-      detail: 'auto',
-      showModifiers: false,
-      showLowerAmplifier: false,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
-    });
-    expect(resolveDetailVisibility('auto', 24)).toEqual({
-      detail: 'auto',
-      showModifiers: false,
-      showLowerAmplifier: false,
-      showUpperAmplifier: true,
-      compactHqStaff: false,
-    });
-    expect(resolveDetailVisibility('auto', 23)).toEqual({
-      detail: 'auto',
-      showModifiers: false,
-      showLowerAmplifier: false,
-      showUpperAmplifier: false,
-      compactHqStaff: false,
-    });
+    expect(findElementsByAttr(mobFull16.ast, 'data-layer', 'amplifier-lower')).toHaveLength(1);
 
-    // 'compact' omits modifiers + upper/lower amps at all sizes
-    expect(resolveDetailVisibility('compact', 128)).toEqual({
+    // 'auto' exact 32px / 31px modifier boundary
+    const auto32 = renderSymbol(FULL_STACK_SIDC, {
+      size: 32,
+      detail: 'auto',
+      sets: [landUnitSymbolSet],
+    });
+    const auto31 = renderSymbol(FULL_STACK_SIDC, {
+      size: 31,
+      detail: 'auto',
+      sets: [landUnitSymbolSet],
+    });
+    expect(findElementsByAttr(auto32.ast, 'data-layer', 'modifier-1')).toHaveLength(1);
+    expect(findElementsByAttr(auto31.ast, 'data-layer', 'modifier-1')).toHaveLength(0);
+    expect(findElementsByAttr(auto31.ast, 'data-layer', 'amplifier-upper')).toHaveLength(1);
+
+    // 'auto' exact 28px / 27px lower amplifier boundary
+    const mobAuto28 = renderSymbol(MOBILITY_SIDC, {
+      size: 28,
+      detail: 'auto',
+      sets: coreSymbolSets,
+    });
+    const mobAuto27 = renderSymbol(MOBILITY_SIDC, {
+      size: 27,
+      detail: 'auto',
+      sets: coreSymbolSets,
+    });
+    expect(findElementsByAttr(mobAuto28.ast, 'data-layer', 'amplifier-lower')).toHaveLength(1);
+    expect(findElementsByAttr(mobAuto27.ast, 'data-layer', 'amplifier-lower')).toHaveLength(0);
+
+    // 'auto' exact 24px / 23px upper amplifier boundary
+    const auto24 = renderSymbol(FULL_STACK_SIDC, {
+      size: 24,
+      detail: 'auto',
+      sets: [landUnitSymbolSet],
+    });
+    const auto23 = renderSymbol(FULL_STACK_SIDC, {
+      size: 23,
+      detail: 'auto',
+      sets: [landUnitSymbolSet],
+    });
+    expect(findElementsByAttr(auto24.ast, 'data-layer', 'amplifier-upper')).toHaveLength(1);
+    expect(findElementsByAttr(auto24.ast, 'data-layer', 'task-force-bracket')).toHaveLength(1);
+    expect(findElementsByAttr(auto23.ast, 'data-layer', 'amplifier-upper')).toHaveLength(0);
+    expect(findElementsByAttr(auto23.ast, 'data-layer', 'task-force-bracket')).toHaveLength(0);
+
+    // 'compact' omits modifiers + upper/lower amps even at 128px while preserving HQ/Status/Context
+    const compact128 = renderSymbol(FULL_STACK_SIDC, {
+      size: 128,
       detail: 'compact',
-      showModifiers: false,
-      showLowerAmplifier: false,
-      showUpperAmplifier: false,
-      compactHqStaff: true,
+      sets: [landUnitSymbolSet],
     });
+    expect(findElementsByAttr(compact128.ast, 'data-layer', 'modifier-1')).toHaveLength(0);
+    expect(findElementsByAttr(compact128.ast, 'data-layer', 'amplifier-upper')).toHaveLength(0);
+    expect(findElementsByAttr(compact128.ast, 'data-layer', 'hq-staff')).toHaveLength(1);
   });
 
   it('defaults strictly to detail: full and preserves all modifiers and amplifiers at 20px', () => {
@@ -724,7 +725,7 @@ describe('Opt-In Detail LOD (detail: full | auto | compact)', () => {
     });
 
     for (const size of [20, 24, 32, 48, 64] as const) {
-      const scale = size / BASE_NOMINAL_SIZE;
+      const scale = size / NOMINAL_BASE_SIZE;
 
       const fb = renderSymbol(cmFallbackSidc, { size, theme: 'low-light' });
       assertGeometryInsideViewBox(fb.ast, fb.viewBox);

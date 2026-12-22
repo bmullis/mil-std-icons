@@ -20,7 +20,7 @@ import {
   SIDC_STATUSES,
   SIDC_VERSIONS,
 } from './constants.js';
-import { formatSidcDescription } from './description.js';
+import { describeParsedSidc } from './description.js';
 import { getEntityName } from './entities.js';
 import type {
   BuildSidcInput,
@@ -431,58 +431,58 @@ export function buildSidc(input: BuildSidcInput = {}): string {
   return `${version}${context}${standardIdentity}${symbolSet}${status}${hqTaskForceDummy}${amplifier}${entityCode}${modifier1}${modifier2}`;
 }
 
-function isParsedSidcLike(value: unknown): value is ParsedSidc {
-  if (typeof value !== 'object' || value === null) {
-    return false;
+/**
+ * Canonical input resolver normalizing either a 20-digit SIDC string or a `ParsedSidc` object
+ * into a validated `ParsedSidc` via `parseSidc`. Never throws.
+ *
+ * Shared uniformly across `renderSymbol`, `sidcToCot`, and `describeSidc` so `string | ParsedSidc`
+ * validation and normalization semantics stay identical everywhere.
+ */
+export function resolveSidcInput(sidcOrParsed: string | ParsedSidc): ParseSidcResult {
+  if (typeof sidcOrParsed === 'string') {
+    return parseSidc(sidcOrParsed);
   }
-  const candidate = value as Partial<ParsedSidc>;
-  return (
-    typeof candidate.context === 'string' &&
-    isValidSidcContext(candidate.context) &&
-    typeof candidate.standardIdentity === 'string' &&
-    isValidStandardIdentity(candidate.standardIdentity) &&
-    typeof candidate.symbolSet === 'string' &&
-    isValidSymbolSet(candidate.symbolSet) &&
-    typeof candidate.status === 'string' &&
-    isValidSidcStatus(candidate.status) &&
-    typeof candidate.hqTaskForceDummy === 'string' &&
-    isValidHqTaskForceDummy(candidate.hqTaskForceDummy) &&
-    typeof candidate.amplifier === 'string' &&
-    TWO_ASCII_DIGITS_RE.test(candidate.amplifier) &&
-    typeof candidate.entityCode === 'string' &&
-    SIX_ASCII_DIGITS_RE.test(candidate.entityCode)
-  );
+
+  if (
+    typeof sidcOrParsed === 'object' &&
+    sidcOrParsed !== null &&
+    typeof sidcOrParsed.raw === 'string'
+  ) {
+    return parseSidc(sidcOrParsed.raw);
+  }
+
+  return {
+    ok: false,
+    errors: [
+      {
+        field: 'sidc',
+        start: 0,
+        end: 0,
+        code: 'INVALID_TYPE',
+        message: 'Expected a 20-digit SIDC string or a valid ParsedSidc object.',
+      },
+    ],
+  };
 }
 
 /**
  * Generates a concise, deterministic, accessible English description suitable for `aria-label` and SVG `<title>`.
- * Falls back cleanly to `"<Identity> <Symbol Set>"` for unrecognized entity codes and
- * `"Unknown Tactical Symbol"` for invalid SIDC strings. Never throws.
+ *
+ * Accepts optional `{ sets, registry, entityNameResolver }` matching `renderSymbol`'s option shape:
+ * - When `sets` or `registry` is provided, resolves entity names from those sets/registry so output
+ *   aligns with `renderSymbol`.
+ * - When neither `sets` nor `registry` is provided, resolves standalone from the built-in entity catalog.
+ * - Falls back cleanly to `"<Identity> <Symbol Set>"` for unrecognized entity codes and
+ *   `"Unknown Tactical Symbol"` for invalid SIDC inputs. Never throws.
  */
 export function describeSidc(
   sidcOrParsed: string | ParsedSidc,
   options?: DescribeSidcOptions,
 ): string {
-  let parsed: ParsedSidc;
-
-  if (typeof sidcOrParsed === 'string') {
-    const result = parseSidc(sidcOrParsed);
-    if (!result.ok) {
-      return UNKNOWN_SYMBOL_LABEL;
-    }
-    parsed = result.value;
-  } else if (isParsedSidcLike(sidcOrParsed)) {
-    parsed = sidcOrParsed;
-  } else {
+  const resolved = resolveSidcInput(sidcOrParsed);
+  if (!resolved.ok) {
     return UNKNOWN_SYMBOL_LABEL;
   }
 
-  const rawCustomEntityName = options?.entityNameResolver?.(parsed.symbolSet, parsed.entityCode);
-  const customEntityName =
-    rawCustomEntityName !== undefined && rawCustomEntityName.trim().length > 0
-      ? rawCustomEntityName.trim()
-      : undefined;
-  const resolvedEntity = customEntityName ?? getEntityName(parsed.symbolSet, parsed.entityCode);
-
-  return formatSidcDescription(parsed, resolvedEntity);
+  return describeParsedSidc(resolved.value, options, getEntityName);
 }

@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   type AffiliationPaletteKey,
   type BattleDimension,
-  buildFrameClipPathId,
   buildFrameGeometry,
   buildSidc,
   CONSTRUCTION_OCTAGON,
   FRAME_SAFE_ZONE,
+  type FrameGeometry,
   type IconRenderContext,
-  measureSvgNodesBounds,
   parseSidc,
   renderSymbol,
-  resolveBattleDimension,
-  resolveFrameContour,
-  SECTOR1_FALLBACK_BOUNDS,
-  SECTOR2_FALLBACK_BOUNDS,
   SIDC_STANDARD_IDENTITIES,
   SIDC_SYMBOL_SETS,
-  SPACE_CAP_Y,
   type SvgChildNode,
   type SvgElementNode,
   type SymbolSetDefinition,
@@ -37,6 +31,95 @@ import {
   fullFrameVerticalBar,
   fullFrameWave,
 } from '../src/sets-helpers.js';
+
+const SPACE_CAP_Y = 53;
+
+function getFrameFor(dimension: BattleDimension, shape: AffiliationPaletteKey): FrameGeometry {
+  const parsed = parseSidc(
+    buildSidc({
+      symbolSet: DIMENSION_TO_SYMBOL_SET[dimension],
+      standardIdentity: SHAPE_TO_IDENTITY[shape],
+    }),
+  );
+  if (!parsed.ok) {
+    throw new Error(`Invalid test SIDC for ${dimension}/${shape}`);
+  }
+  return buildFrameGeometry(parsed.value);
+}
+
+function getFrameForSymbolSet(
+  symbolSet: (typeof SIDC_SYMBOL_SETS)[keyof typeof SIDC_SYMBOL_SETS],
+  shape: AffiliationPaletteKey = 'friend',
+): FrameGeometry {
+  const parsed = parseSidc(
+    buildSidc({
+      symbolSet,
+      standardIdentity: SHAPE_TO_IDENTITY[shape],
+    }),
+  );
+  if (!parsed.ok) {
+    throw new Error(`Invalid test SIDC for symbolSet=${symbolSet}`);
+  }
+  return buildFrameGeometry(parsed.value);
+}
+
+function extractPathControlPoints(pathD: string): Array<readonly [number, number]> {
+  const tokens = pathD.match(/[a-zA-Z]|-?\d+(?:\.\d+)?/g) ?? [];
+  const pts: Array<readonly [number, number]> = [];
+  let i = 0;
+  let cmd = '';
+  let cx = 0;
+  let cy = 0;
+
+  const readNum = (): number => {
+    const val = Number(tokens[i]);
+    i += 1;
+    return val;
+  };
+
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok !== undefined && /^[a-zA-Z]$/.test(tok)) {
+      cmd = tok;
+      i += 1;
+      if (cmd === 'Z' || cmd === 'z') continue;
+    }
+    switch (cmd) {
+      case 'M':
+      case 'L': {
+        cx = readNum();
+        cy = readNum();
+        pts.push([cx, cy]);
+        break;
+      }
+      case 'H': {
+        cx = readNum();
+        pts.push([cx, cy]);
+        break;
+      }
+      case 'V': {
+        cy = readNum();
+        pts.push([cx, cy]);
+        break;
+      }
+      case 'A': {
+        readNum();
+        readNum();
+        readNum();
+        readNum();
+        readNum();
+        cx = readNum();
+        cy = readNum();
+        pts.push([cx, cy]);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  return pts;
+}
 
 const ALL_DIMENSIONS: readonly BattleDimension[] = [
   'air',
@@ -116,7 +199,7 @@ function findElementsByAttr(
 
 describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 Frame Variants', () => {
   it('matches exact Section 3.1 analytical anchor coordinates on closed Land & Sea frames', () => {
-    const friendRect = resolveFrameContour('land-unit', 'friend');
+    const friendRect = getFrameFor('land-unit', 'friend').contour;
     expect(friendRect.nw).toEqual({ x: 28, y: 52 });
     expect(friendRect.ne).toEqual({ x: 172, y: 52 });
     expect(friendRect.se).toEqual({ x: 172, y: 148 });
@@ -126,7 +209,7 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(friendRect.left).toEqual({ x: 28, y: 100 });
     expect(friendRect.right).toEqual({ x: 172, y: 100 });
 
-    const hostileDiamond = resolveFrameContour('land-unit', 'hostile');
+    const hostileDiamond = getFrameFor('land-unit', 'hostile').contour;
     expect(hostileDiamond.nw).toEqual({ x: 66, y: 66 });
     expect(hostileDiamond.ne).toEqual({ x: 134, y: 66 });
     expect(hostileDiamond.se).toEqual({ x: 134, y: 134 });
@@ -136,7 +219,7 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(hostileDiamond.left).toEqual({ x: 32, y: 100 });
     expect(hostileDiamond.right).toEqual({ x: 168, y: 100 });
 
-    const neutralSquare = resolveFrameContour('land-unit', 'neutral');
+    const neutralSquare = getFrameFor('land-unit', 'neutral').contour;
     expect(neutralSquare.nw).toEqual({ x: 45, y: 45 });
     expect(neutralSquare.ne).toEqual({ x: 155, y: 45 });
     expect(neutralSquare.se).toEqual({ x: 155, y: 155 });
@@ -146,7 +229,7 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(neutralSquare.left).toEqual({ x: 45, y: 100 });
     expect(neutralSquare.right).toEqual({ x: 155, y: 100 });
 
-    const unknownQuatrefoil = resolveFrameContour('land-unit', 'unknown');
+    const unknownQuatrefoil = getFrameFor('land-unit', 'unknown').contour;
     expect(unknownQuatrefoil.nw).toEqual({ x: 64, y: 64 });
     expect(unknownQuatrefoil.ne).toEqual({ x: 136, y: 64 });
     expect(unknownQuatrefoil.se).toEqual({ x: 136, y: 136 });
@@ -156,7 +239,7 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(unknownQuatrefoil.left).toEqual({ x: 34, y: 100 });
     expect(unknownQuatrefoil.right).toEqual({ x: 166, y: 100 });
 
-    const friendCircle = resolveFrameContour('land-equipment', 'friend');
+    const friendCircle = getFrameFor('land-equipment', 'friend').contour;
     const circleDiag = 56 / Math.SQRT2;
     expect(friendCircle.nw.x).toBeCloseTo(100 - circleDiag, 6);
     expect(friendCircle.nw.y).toBeCloseTo(100 - circleDiag, 6);
@@ -170,7 +253,7 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
   });
 
   it('matches exact analytical chord intersections (xSpan/ySpan) including lower Supply bar and open arches', () => {
-    const friendRect = resolveFrameContour('land-unit', 'friend');
+    const friendRect = getFrameFor('land-unit', 'friend').contour;
     expect(friendRect.xSpan(126)).toEqual([28, 172]);
     expect(friendRect.xSpan(126, 5)).toEqual([33, 167]);
     expect(friendRect.ySpan(100)).toEqual([52, 148]);
@@ -178,14 +261,14 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(friendRect.xSpan(51.9)).toBeNull();
     expect(friendRect.ySpan(27.9)).toBeNull();
 
-    const hostileDiamond = resolveFrameContour('land-unit', 'hostile');
+    const hostileDiamond = getFrameFor('land-unit', 'hostile').contour;
     expect(hostileDiamond.xSpan(132)).toEqual([64, 136]);
     const diamondS1 = hostileDiamond.xSpan(58, 5);
     expect(diamondS1).not.toBeNull();
     expect(diamondS1?.[0]).toBeCloseTo(100 - (26 - 5 * Math.SQRT2), 6);
     expect(diamondS1?.[1]).toBeCloseTo(100 + (26 - 5 * Math.SQRT2), 6);
 
-    const quatrefoil = resolveFrameContour('land-unit', 'unknown');
+    const quatrefoil = getFrameFor('land-unit', 'unknown').contour;
     const qSupply = quatrefoil.xSpan(130);
     expect(qSupply).not.toBeNull();
     expect(qSupply?.[0]).toBeCloseTo(47.416876, 4);
@@ -195,20 +278,20 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
     expect(quatrefoil.xSpan(34)).toEqual([100, 100]);
     expect(quatrefoil.xSpan(33.9)).toBeNull();
 
-    const circle = resolveFrameContour('sea-surface', 'friend');
+    const circle = getFrameFor('sea-surface', 'friend').contour;
     const cSupply = circle.xSpan(128);
     expect(cSupply).not.toBeNull();
     expect(cSupply?.[0]).toBeCloseTo(100 - Math.sqrt(56 * 56 - 28 * 28), 6);
     expect(cSupply?.[1]).toBeCloseTo(100 + Math.sqrt(56 * 56 - 28 * 28), 6);
 
-    const airHostile = resolveFrameContour('air', 'hostile');
+    const airHostile = getFrameFor('air', 'hostile').contour;
     const airHostileS1 = airHostile.xSpan(58, 5);
     expect(airHostileS1).not.toBeNull();
     expect(airHostileS1?.[0]).toBeCloseTo(100 - (11 * 18 - 5 * Math.hypot(10, 11)) / 10, 6);
     expect(airHostileS1?.[1]).toBeCloseTo(100 + (11 * 18 - 5 * Math.hypot(10, 11)) / 10, 6);
     expect(airHostile.ySpan(100)).toEqual([40, 155]);
 
-    const airUnknown = resolveFrameContour('air', 'unknown');
+    const airUnknown = getFrameFor('air', 'unknown').contour;
     expect(airUnknown.top).toEqual({ x: 100, y: 42.5 });
     expect(airUnknown.bottom).toEqual({ x: 100, y: 155 });
     expect(airUnknown.nw).toEqual({ x: 58, y: 68 });
@@ -323,8 +406,8 @@ describe('FrameContour — Exact Anchors, Chords, and Containment Across All 16 
 
     // Exact vertical mirror symmetry between Air and Sea Subsurface frames across y = 100
     for (const shape of ALL_SHAPES) {
-      const air = resolveFrameContour('air', shape);
-      const sub = resolveFrameContour('sea-subsurface', shape);
+      const air = getFrameFor('air', shape).contour;
+      const sub = getFrameFor('sea-subsurface', shape).contour;
       expect(sub.top.y).toBeCloseTo(200 - air.bottom.y, 6);
       expect(sub.bottom.y).toBeCloseTo(200 - air.top.y, 6);
       expect(sub.xSpan(142, 5)?.[0]).toBeCloseTo(air.xSpan(58, 5)?.[0] ?? Number.NaN, 6);
@@ -375,7 +458,7 @@ describe('CONSTRUCTION_OCTAGON & Frame-Contour-Aware Sector 1/2 Bounds', () => {
   it('guarantees >= 5.5u perpendicular clearance for all 8 Construction Octagon vertices and >= 5.0u clearance for Sector 1/2 & fallback bounds across all 6×4 frames', () => {
     for (const dimension of ALL_DIMENSIONS) {
       for (const shape of ALL_SHAPES) {
-        const contour = resolveFrameContour(dimension, shape);
+        const contour = getFrameFor(dimension, shape).contour;
         const label = `${dimension}/${shape}`;
 
         // All 8 Construction Octagon vertices maintain >= 5.5u (and >= 5.9u) perpendicular clearance
@@ -394,8 +477,18 @@ describe('CONSTRUCTION_OCTAGON & Frame-Contour-Aware Sector 1/2 Bounds', () => {
         const sectors = [
           { name: 'sector1Bounds', region: contour.sector1Bounds, minY: 58, maxY: 68 },
           { name: 'sector2Bounds', region: contour.sector2Bounds, minY: 132, maxY: 142 },
-          { name: 'sector1Fallback', region: SECTOR1_FALLBACK_BOUNDS, minY: 58, maxY: 68 },
-          { name: 'sector2Fallback', region: SECTOR2_FALLBACK_BOUNDS, minY: 132, maxY: 142 },
+          {
+            name: 'sector1Fallback',
+            region: CONSTRUCTION_OCTAGON.sector1Fallback,
+            minY: 58,
+            maxY: 68,
+          },
+          {
+            name: 'sector2Fallback',
+            region: CONSTRUCTION_OCTAGON.sector2Fallback,
+            minY: 132,
+            maxY: 142,
+          },
         ];
 
         for (const { name, region, minY, maxY } of sectors) {
@@ -425,10 +518,10 @@ describe('CONSTRUCTION_OCTAGON & Frame-Contour-Aware Sector 1/2 Bounds', () => {
     }
 
     // Spot-check frame-aware Sector 1 widths matching ADR-0002 & study Section 3.2
-    expect(resolveFrameContour('land-unit', 'friend').sector1Bounds.width).toBe(72);
-    expect(resolveFrameContour('land-unit', 'hostile').sector1Bounds.width).toBeCloseTo(37.86, 1);
-    expect(resolveFrameContour('air', 'hostile').sector1Bounds.width).toBeCloseTo(24.73, 1);
-    expect(resolveFrameContour('sea-subsurface', 'hostile').sector2Bounds.width).toBeCloseTo(
+    expect(getFrameFor('land-unit', 'friend').contour.sector1Bounds.width).toBe(72);
+    expect(getFrameFor('land-unit', 'hostile').contour.sector1Bounds.width).toBeCloseTo(37.86, 1);
+    expect(getFrameFor('air', 'hostile').contour.sector1Bounds.width).toBeCloseTo(24.73, 1);
+    expect(getFrameFor('sea-subsurface', 'hostile').contour.sector2Bounds.width).toBeCloseTo(
       24.73,
       1,
     );
@@ -554,36 +647,53 @@ describe('Deterministic XSS-Safe <clipPath> & IconRenderContext Integration', ()
       ).toThrow(RangeError);
     }
 
-    // All distinct frame shapes produce unique default clipPath IDs
+    // All distinct framed dimensions × shapes produce unique default clipPath IDs via renderSymbol
     const uniqueIds = new Set<string>();
-    for (const dimension of ALL_DIMENSIONS) {
-      for (const shape of ALL_SHAPES) {
-        const parsed = parseSidc(
-          buildSidc({
-            symbolSet: DIMENSION_TO_SYMBOL_SET[dimension],
-            standardIdentity: SHAPE_TO_IDENTITY[shape],
+    const framedDimensions = ALL_DIMENSIONS.filter((dim) => dim !== 'control-measure');
+    for (const dimension of framedDimensions) {
+      const symbolSet = DIMENSION_TO_SYMBOL_SET[dimension];
+      const clippedSet: SymbolSetDefinition = {
+        code: symbolSet,
+        id: `clip-${dimension}`,
+        name: `Clip ${dimension}`,
+        entities: {
+          '120300': entity('120300', 'Clipped', (ctx) => [fullFrameWave(ctx, 100, 7, 2)], {
+            layout: 'full-frame',
+            clipToFrame: true,
           }),
+        },
+      };
+      for (const shape of ALL_SHAPES) {
+        const rendered = renderSymbol(
+          buildSidc({
+            symbolSet,
+            standardIdentity: SHAPE_TO_IDENTITY[shape],
+            entityCode: '120300',
+          }),
+          { sets: [clippedSet] },
         );
-        if (!parsed.ok) continue;
-        const frame = buildFrameGeometry(parsed.value);
-        uniqueIds.add(buildFrameClipPathId(frame));
+        const emittedId = String(findElementsByTag(rendered.ast, 'clipPath')[0]?.attrs?.id ?? '');
+        expect(emittedId).toMatch(/^msi-fc-/);
+        uniqueIds.add(emittedId);
       }
     }
-    expect(uniqueIds.size).toBe(40);
+    expect(uniqueIds.size).toBe(framedDimensions.length * ALL_SHAPES.length);
   });
 });
 
 describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (60), and Control Measures (25)', () => {
   it('resolves distinct battle dimensions for Space (05/06/50), Activities (40), Cyberspace (60), and Control Measures (25)', () => {
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.AIR)).toBe('air');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.AIR_MISSILE)).toBe('air');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SIGINT_AIR)).toBe('air');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SPACE)).toBe('space');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SPACE_MISSILE)).toBe('space');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.SIGINT_SPACE)).toBe('space');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.ACTIVITY)).toBe('activity');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.CYBERSPACE)).toBe('cyberspace');
-    expect(resolveBattleDimension(SIDC_SYMBOL_SETS.CONTROL_MEASURE)).toBe('control-measure');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.AIR).dimension).toBe('air');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.AIR_MISSILE).dimension).toBe('air');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.SIGINT_AIR).dimension).toBe('air');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.SPACE).dimension).toBe('space');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.SPACE_MISSILE).dimension).toBe('space');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.SIGINT_SPACE).dimension).toBe('space');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.ACTIVITY).dimension).toBe('activity');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.CYBERSPACE).dimension).toBe('cyberspace');
+    expect(getFrameForSymbolSet(SIDC_SYMBOL_SETS.CONTROL_MEASURE).dimension).toBe(
+      'control-measure',
+    );
   });
 
   it('produces exact top-cap-aware analytical contours for all 4 Space (05) affiliation shapes', () => {
@@ -622,25 +732,25 @@ describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (6
     }
 
     // Spot-check Space Neutral contour corners align with cap bottom y = 53
-    const spaceNeutral = resolveFrameContour('space', 'neutral');
+    const spaceNeutral = getFrameFor('space', 'neutral').contour;
     expect(spaceNeutral.nw).toEqual({ x: 45, y: SPACE_CAP_Y });
     expect(spaceNeutral.ne).toEqual({ x: 155, y: SPACE_CAP_Y });
     expect(spaceNeutral.xSpan(SPACE_CAP_Y)).toEqual([45, 155]);
 
     // Spot-check Space Hostile cap chord at y = 53 matches roof intersection [85.7, 114.3]
-    const spaceHostile = resolveFrameContour('space', 'hostile');
+    const spaceHostile = getFrameFor('space', 'hostile').contour;
     const hostileCapSpan = spaceHostile.xSpan(SPACE_CAP_Y);
     expect(hostileCapSpan?.[0]).toBeCloseTo(85.7, 2);
     expect(hostileCapSpan?.[1]).toBeCloseTo(114.3, 2);
 
     // Spot-check Space Friend cap chord at y = 53 matches dome intersection [71.43, 128.57]
-    const spaceFriend = resolveFrameContour('space', 'friend');
+    const spaceFriend = getFrameFor('space', 'friend').contour;
     const friendCapSpan = spaceFriend.xSpan(SPACE_CAP_Y);
     expect(friendCapSpan?.[0]).toBeCloseTo(71.43, 2);
     expect(friendCapSpan?.[1]).toBeCloseTo(128.57, 2);
 
     // Spot-check Space Unknown cap chord at y = 53 matches top-lobe intersection [66.82, 133.18]
-    const spaceUnknown = resolveFrameContour('space', 'unknown');
+    const spaceUnknown = getFrameFor('space', 'unknown').contour;
     const unknownCapSpan = spaceUnknown.xSpan(SPACE_CAP_Y);
     expect(unknownCapSpan?.[0]).toBeCloseTo(66.82, 2);
     expect(unknownCapSpan?.[1]).toBeCloseTo(133.18, 2);
@@ -658,36 +768,27 @@ describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (6
     };
 
     for (const shape of ALL_SHAPES) {
-      const parsed = parseSidc(
-        buildSidc({
-          symbolSet: SIDC_SYMBOL_SETS.ACTIVITY,
-          standardIdentity: SHAPE_TO_IDENTITY[shape],
-        }),
-      );
-      expect(parsed.ok).toBe(true);
-      if (!parsed.ok) continue;
-
-      const frame = buildFrameGeometry(parsed.value);
+      const frame = getFrameFor('activity', shape);
       expect(frame.dimension).toBe('activity');
       expect(frame.isOpenFrame).toBe(false);
       expect(frame.isUnframed).toBe(false);
       expect(frame.activityCornerPaths).toHaveLength(2);
 
       for (const pathD of frame.activityCornerPaths ?? []) {
-        const measured = measureSvgNodesBounds([svgPath(pathD)]);
-        expect(measured).toBeDefined();
-        if (measured === undefined) continue;
+        const points = extractPathControlPoints(pathD);
+        expect(points.length).toBeGreaterThan(0);
 
-        // Every corner path stays strictly within the frame bounding box and clear of Sector 1/2 & Octagon
-        const { minX, minY, maxX, maxY } = measured.bbox;
+        const xs = points.map(([x]) => x);
+        const ys = points.map(([, y]) => y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+
         expect(minX).toBeGreaterThanOrEqual(frame.frameBBox.minX - 0.05);
         expect(maxX).toBeLessThanOrEqual(frame.frameBBox.maxX + 0.05);
         expect(minY).toBeGreaterThanOrEqual(frame.frameBBox.minY - 0.05);
         expect(maxY).toBeLessThanOrEqual(frame.frameBBox.maxY + 0.05);
-
-        // Extract explicit path endpoints and check contour membership & clearance
-        const coords = pathD.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-        expect(coords.length).toBeGreaterThan(0);
 
         const samplePoints: Array<readonly [number, number]> = [
           [minX, minY],
@@ -715,73 +816,84 @@ describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (6
 
   it('produces closed ground contours for Cyberspace (60) and unframed square contours for Control Measures (25)', () => {
     for (const shape of ALL_SHAPES) {
-      const cyberParsed = parseSidc(
-        buildSidc({
-          symbolSet: SIDC_SYMBOL_SETS.CYBERSPACE,
-          standardIdentity: SHAPE_TO_IDENTITY[shape],
-        }),
-      );
-      expect(cyberParsed.ok).toBe(true);
-      if (cyberParsed.ok) {
-        const cyber = buildFrameGeometry(cyberParsed.value);
-        expect(cyber.dimension).toBe('cyberspace');
-        expect(cyber.isOpenFrame).toBe(false);
-        expect(cyber.isUnframed).toBe(false);
-        expect(cyber.spaceCapPath).toBeUndefined();
-        expect(cyber.activityCornerPaths).toBeUndefined();
-        expect(cyber.contour).toBe(resolveFrameContour('land-unit', shape));
-      }
+      const cyber = getFrameFor('cyberspace', shape);
+      expect(cyber.dimension).toBe('cyberspace');
+      expect(cyber.isOpenFrame).toBe(false);
+      expect(cyber.isUnframed).toBe(false);
+      expect(cyber.spaceCapPath).toBeUndefined();
+      expect(cyber.activityCornerPaths).toBeUndefined();
+      expect(cyber.contour).toBe(getFrameFor('land-unit', shape).contour);
 
-      const cmParsed = parseSidc(
-        buildSidc({
-          symbolSet: SIDC_SYMBOL_SETS.CONTROL_MEASURE,
-          standardIdentity: SHAPE_TO_IDENTITY[shape],
-        }),
-      );
-      expect(cmParsed.ok).toBe(true);
-      if (cmParsed.ok) {
-        const cm = buildFrameGeometry(cmParsed.value);
-        expect(cm.dimension).toBe('control-measure');
-        expect(cm.isOpenFrame).toBe(false);
-        expect(cm.isUnframed).toBe(true);
-        expect(cm.contour.nw).toEqual({ x: 45, y: 45 });
-        expect(cm.contour.se).toEqual({ x: 155, y: 155 });
-        expect(cm.contour.bottom).toEqual({ x: 100, y: 155 });
-        expect(cm.octagon.sector1).toEqual(cm.contour.sector1Bounds);
-      }
+      const cm = getFrameFor('control-measure', shape);
+      expect(cm.dimension).toBe('control-measure');
+      expect(cm.isOpenFrame).toBe(false);
+      expect(cm.isUnframed).toBe(true);
+      expect(cm.contour.nw).toEqual({ x: 45, y: 45 });
+      expect(cm.contour.se).toEqual({ x: 155, y: 155 });
+      expect(cm.contour.bottom).toEqual({ x: 100, y: 155 });
+      expect(cm.octagon.sector1).toEqual(cm.contour.sector1Bounds);
     }
   });
 
-  it('accurately measures SVG AST bounds including curved paths, elliptical arcs, and maxHalfStroke', () => {
-    const empty = measureSvgNodesBounds([]);
-    expect(empty).toBeUndefined();
-
+  it('expands unframed viewBox accurately for curved paths, elliptical arc crests, compound primitives, and thick strokes via renderSymbol', () => {
     const pinPath =
-      'M 100 52 C 76 52 60 69 60 91 C 60 116 100 148 100 148 C 100 148 140 116 140 91 C 140 69 124 52 100 52 Z';
-    const pinMeasured = measureSvgNodesBounds([
-      svgPath(pinPath, { stroke: '#000', 'stroke-width': 12 }),
-    ]);
-    expect(pinMeasured).toBeDefined();
-    expect(pinMeasured?.bbox.minX).toBeCloseTo(60, 1);
-    expect(pinMeasured?.bbox.maxX).toBeCloseTo(140, 1);
-    expect(pinMeasured?.bbox.minY).toBeCloseTo(52, 1);
-    expect(pinMeasured?.bbox.maxY).toBeCloseTo(148, 1);
-    expect(pinMeasured?.maxHalfStroke).toBe(6);
+      'M 100 32 C 76 32 60 49 60 71 C 60 96 100 168 100 168 C 100 168 140 96 140 71 C 140 49 124 32 100 32 Z';
+    const measureSet: SymbolSetDefinition = {
+      code: '25',
+      id: 'unframed-bounds-test',
+      name: 'Unframed Bounds Test',
+      entities: {
+        '130001': entity(
+          '130001',
+          'Thick Pin',
+          [svgPath(pinPath, { stroke: '#000', 'stroke-width': 12 })],
+          { layout: 'unframed', anchor: 'bottom-tip' },
+        ),
+        '130002': entity(
+          '130002',
+          'Tall Arc',
+          [svgPath('M 60 80 A 40 45 0 0 1 140 80', { stroke: '#000', 'stroke-width': 4 })],
+          { layout: 'unframed' },
+        ),
+        '130003': entity(
+          '130003',
+          'Compound Primitives',
+          [
+            svgRect(70, 60, 60, 40),
+            svgCircle(100, 100, 30),
+            svgLine(30, 100, 170, 100, { stroke: '#000', 'stroke-width': 16 }),
+            svgPolygon('100,30 120,172 80,172'),
+          ],
+          { layout: 'unframed' },
+        ),
+      },
+    };
 
-    // Semicircular arc crest is analytically captured even though endpoints sit on y = 100
-    const arcMeasured = measureSvgNodesBounds([svgPath('M 60 100 A 40 40 0 0 1 140 100')]);
-    expect(arcMeasured?.bbox.minY).toBeCloseTo(60, 2);
-    expect(arcMeasured?.bbox.maxY).toBeCloseTo(100, 2);
+    // Thick pin (minY=32, maxY=168, maxHalfStroke=6 -> padding=10 -> minY<=22, maxY>=178) and bottom-tip anchor at y=168
+    const pinRes = renderSymbol(buildSidc({ symbolSet: '25', entityCode: '130001' }), {
+      size: 64,
+      sets: [measureSet],
+    });
+    expect(pinRes.viewBox.minY).toBeLessThanOrEqual(22);
+    expect(pinRes.viewBox.minY + pinRes.viewBox.height).toBeGreaterThanOrEqual(178);
+    expect(pinRes.anchor.y).toBeCloseTo((168 - pinRes.viewBox.minY) * (64 / 160), 2);
 
-    // Primitive union across rect, circle, line, and polygon
-    const compound = measureSvgNodesBounds([
-      svgRect(70, 60, 60, 40),
-      svgCircle(100, 100, 30),
-      svgLine(50, 100, 150, 100, { stroke: '#000', 'stroke-width': 16 }),
-      svgPolygon('100,40 120,160 80,160'),
-    ]);
-    expect(compound?.bbox).toEqual({ minX: 50, minY: 40, maxX: 150, maxY: 160 });
-    expect(compound?.maxHalfStroke).toBe(8);
+    // Semicircular arc crest reaches y = 80 - 45 = 35 even though endpoints sit at y = 80
+    const arcRes = renderSymbol(buildSidc({ symbolSet: '25', entityCode: '130002' }), {
+      size: 64,
+      sets: [measureSet],
+    });
+    expect(arcRes.viewBox.minY).toBeLessThanOrEqual(29);
+
+    // Compound primitives (minX=30, maxX=170, minY=30, maxY=172, maxHalfStroke=8 -> padding=12)
+    const compoundRes = renderSymbol(buildSidc({ symbolSet: '25', entityCode: '130003' }), {
+      size: 64,
+      sets: [measureSet],
+    });
+    expect(compoundRes.viewBox.minX).toBeLessThanOrEqual(18);
+    expect(compoundRes.viewBox.minX + compoundRes.viewBox.width).toBeGreaterThanOrEqual(182);
+    expect(compoundRes.viewBox.minY).toBeLessThanOrEqual(18);
+    expect(compoundRes.viewBox.minY + compoundRes.viewBox.height).toBeGreaterThanOrEqual(184);
   });
 });
 

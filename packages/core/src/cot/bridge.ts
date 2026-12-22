@@ -1,3 +1,4 @@
+import { resolveSidcInput } from '../sidc/engine.js';
 import {
   buildSidc,
   type ParsedSidc,
@@ -143,36 +144,14 @@ export function cotToSidc(cotType: string, options?: CotToSidcOptions): CotToSid
  * cleanly to the symbol-set root CoT path for unmapped entities. Never throws on malformed input.
  */
 export function sidcToCot(sidcOrParsed: string | ParsedSidc): SidcToCotResult {
-  let parsed: ParsedSidc;
-
-  if (typeof sidcOrParsed === 'string') {
-    const result = parseSidc(sidcOrParsed);
-    if (!result.ok) {
-      return {
-        ok: false,
-        reason: result.errors.map((err) => err.message).join('; '),
-      };
-    }
-    parsed = result.value;
-  } else if (
-    typeof sidcOrParsed === 'object' &&
-    sidcOrParsed !== null &&
-    typeof sidcOrParsed.raw === 'string'
-  ) {
-    const verified = parseSidc(sidcOrParsed.raw);
-    if (!verified.ok) {
-      return {
-        ok: false,
-        reason: verified.errors.map((err) => err.message).join('; '),
-      };
-    }
-    parsed = verified.value;
-  } else {
+  const resolved = resolveSidcInput(sidcOrParsed);
+  if (!resolved.ok) {
     return {
       ok: false,
-      reason: 'sidcToCot expects a 20-digit SIDC string or a valid ParsedSidc object.',
+      reason: resolved.errors.map((err) => err.message).join('; '),
     };
   }
+  const parsed = resolved.value;
 
   const affiliation = sidcIdentityToCotAffiliation(parsed);
   const reverse = lookupReverseCotPath(

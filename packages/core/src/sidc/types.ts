@@ -1,3 +1,4 @@
+import type { IconRegistry, SymbolSetDefinition } from '../registry/types.js';
 import type {
   CORE_SYMBOL_SETS,
   SIDC_AMPLIFIERS,
@@ -171,11 +172,22 @@ export interface BuildSidcInput {
 export interface DescribeSidcOptions {
   /**
    * Optional resolver that returns a canonical entity name for a given Symbol Set and 6-digit Entity Code.
-   * When omitted or returning `undefined`, `describeSidc` falls back to the built-in entity name catalog
-   * and then to `"<Identity> <Symbol Set>"`.
+   * When returning a non-empty string, takes precedence over `registry`, `sets`, and the built-in catalog.
    */
   readonly entityNameResolver?: (
     symbolSet: SidcSymbolSet,
     entityCode: string,
   ) => string | undefined;
+  /**
+   * Pre-built `IconRegistry` to resolve Entity Code names from (matching `renderSymbol`'s `registry` option).
+   * When `registry` or `sets` is provided, entity names are resolved strictly from the provided
+   * registry/sets without falling back to the built-in entity table.
+   */
+  readonly registry?: IconRegistry;
+  /**
+   * Tree-shakeable `SymbolSetDefinition` list to resolve Entity Code names from (matching `renderSymbol`'s `sets` option).
+   * When `sets` or `registry` is provided, entity names are resolved strictly from the provided
+   * sets/registry without falling back to the built-in entity table.
+   */
+  readonly sets?: readonly SymbolSetDefinition[];
 }
