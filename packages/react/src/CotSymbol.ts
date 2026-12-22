@@ -1,6 +1,7 @@
 import { renderCotSymbol } from '@mil-std-icons/core/cot';
 import { forwardRef, type ReactElement, type SVGProps } from 'react';
 import { renderSvgDocumentToReact } from './ast-to-react.js';
+import { splitSymbolComponentProps } from './split-props.js';
 import type { CotSymbolProps } from './types.js';
 
 /**
@@ -10,49 +11,12 @@ import type { CotSymbolProps } from './types.js';
  */
 export const CotSymbol = forwardRef<SVGSVGElement, CotSymbolProps>(
   function CotSymbol(props, ref): ReactElement<SVGProps<SVGSVGElement>> {
-    const {
-      cotType,
-      sidcOptions,
-      size,
-      theme,
-      themeMode,
-      mode,
-      ariaLabel,
-      includeTitle = true,
-      fill,
-      frame,
-      halo,
-      strokeWidth,
-      opticalSizing,
-      detail,
-      idPrefix,
-      destroyedCrossOut,
-      hqAnchor,
-      registry,
-      sets,
-      'aria-label': ariaLabelAttr,
-      ...svgProps
-    } = props;
-
-    const effectiveAriaLabel = ariaLabel ?? ariaLabelAttr;
+    const { cotType, sidcOptions, ...baseProps } = props;
+    const { renderOptions, includeTitle, svgProps } = splitSymbolComponentProps(baseProps);
 
     const rendered = renderCotSymbol(cotType, {
+      ...renderOptions,
       sidcOptions,
-      size,
-      theme,
-      themeMode: themeMode ?? mode,
-      ariaLabel: effectiveAriaLabel,
-      fill,
-      frame,
-      halo,
-      strokeWidth,
-      opticalSizing,
-      detail,
-      idPrefix,
-      destroyedCrossOut,
-      hqAnchor,
-      registry,
-      sets,
     });
 
     return renderSvgDocumentToReact(rendered.ast, {

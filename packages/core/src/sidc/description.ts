@@ -1,3 +1,4 @@
+import { composeIconRegistry } from '../registry/registry.js';
 import {
   decodeHqTaskForceDummy,
   getAmplifierCategory,
@@ -9,15 +10,22 @@ import {
   SIDC_SYMBOL_SET_FALLBACK_NOUNS,
   SIDC_SYMBOL_SETS,
 } from './constants.js';
-import type { ParsedSidc } from './types.js';
+import type { DescribeSidcOptions, ParsedSidc, SidcSymbolSet } from './types.js';
 
 const LAND_UNIT_SELF_NAMED_SUFFIX_RE = /\b(?:Unit|Headquarters|Forces|Police|Facility)$/i;
 
+function normalizeEntityName(name: string | undefined): string | undefined {
+  if (name === undefined) {
+    return undefined;
+  }
+  const trimmed = name.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /**
- * Pure ARIA description formatter with zero dependency on `CORE_ENTITY_NAMES`.
- * Used by both `describeSidc` (with `CORE_ENTITY_NAMES` fallback) and `renderSymbol`
- * (with registered `SymbolSetDefinition` metadata) so tree-shaken renderer bundles
- * never pull in unused symbol set tables.
+ * Pure ARIA description formatter with zero dependency on `sidc/entities.ts`.
+ * Formats a validated `ParsedSidc` and optional resolved entity name into a deterministic
+ * accessible English label.
  */
 export function formatSidcDescription(
   parsed: ParsedSidc,
@@ -25,11 +33,7 @@ export function formatSidcDescription(
 ): string {
   const effectiveIdentity = resolveEffectiveIdentity(parsed.context, parsed.standardIdentity);
   const identityLabel = SIDC_EFFECTIVE_IDENTITY_LABELS[effectiveIdentity];
-
-  const normalizedEntity =
-    resolvedEntityName !== undefined && resolvedEntityName.trim().length > 0
-      ? resolvedEntityName.trim()
-      : undefined;
+  const normalizedEntity = normalizeEntityName(resolvedEntityName);
 
   const amplifierCategory = getAmplifierCategory(parsed.amplifier);
   const amplifierAria = (
@@ -103,4 +107,40 @@ export function formatSidcDescription(
   return parentheticals.length > 0
     ? `${baseDescription} (${parentheticals.join(', ')})`
     : baseDescription;
+}
+
+/**
+ * Unified, tree-shakeable ARIA description seam shared by `describeSidc` and `renderSymbol`
+ * with zero static dependency on `sidc/entities.ts`.
+ *
+ * Resolution precedence:
+ * 1. `options.entityNameResolver(symbolSet, entityCode)` (when returning a non-empty string)
+ * 2. Composed `options.registry` / `options.sets` when either is provided (never falls back to
+ *    `fallbackEntityLookup`, keeping scoped descriptions aligned with `renderSymbol`)
+ * 3. Optional `fallbackEntityLookup` (supplied only by standalone `describeSidc`)
+ */
+export function describeParsedSidc(
+  parsed: ParsedSidc,
+  options?: DescribeSidcOptions,
+  fallbackEntityLookup?: (symbolSet: SidcSymbolSet, entityCode: string) => string | undefined,
+): string {
+  const customEntityName = normalizeEntityName(
+    options?.entityNameResolver?.(parsed.symbolSet, parsed.entityCode),
+  );
+  if (customEntityName !== undefined) {
+    return formatSidcDescription(parsed, customEntityName);
+  }
+
+  if (options?.registry !== undefined || options?.sets !== undefined) {
+    const registry = composeIconRegistry(options.registry, options.sets);
+    const registryEntityName = normalizeEntityName(
+      registry?.getEntityName(parsed.symbolSet, parsed.entityCode),
+    );
+    return formatSidcDescription(parsed, registryEntityName);
+  }
+
+  const fallbackEntityName = normalizeEntityName(
+    fallbackEntityLookup?.(parsed.symbolSet, parsed.entityCode),
+  );
+  return formatSidcDescription(parsed, fallbackEntityName);
 }

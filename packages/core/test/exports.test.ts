@@ -12,6 +12,7 @@ import {
   renderCotSymbol,
   sidcToCot,
 } from '../src/cot.js';
+import * as coreRoot from '../src/index.js';
 import { PACKAGE_NAME } from '../src/index.js';
 import { isSidc15, LEGACY_MODULE, normalizeSidc, sidc15To20 } from '../src/legacy.js';
 import {
@@ -90,6 +91,77 @@ describe('@mil-std-icons/core entrypoints', () => {
     expect(typeof renderSymbolToImageData).toBe('function');
     expect(typeof addMilStdImage).toBe('function');
     expect(registerSymbolImage).toBe(addMilStdImage);
+  });
+
+  it('keeps high-level public renderer exports while pruning internal renderer helpers from root', () => {
+    const keptRendererExports = [
+      'renderSymbol',
+      'createRenderer',
+      'computeOpticalSizing',
+      'buildFrameGeometry',
+      'CONSTRUCTION_OCTAGON',
+      'FRAME_SAFE_ZONE',
+    ] as const;
+
+    for (const name of keptRendererExports) {
+      expect(name in coreRoot, `Expected root export "${name}" to be present`).toBe(true);
+    }
+
+    const prunedInternalExports = [
+      'applyOpticalSizingToTokens',
+      'assertValidDetailLevel',
+      'assertValidOpticalSizing',
+      'resolveOpticalIconStrokeWidth',
+      'resolveOpticalFineStrokeWidth',
+      'resolveOpticalFontSize',
+      'resolveOpticalFontWeight',
+      'resolveDetailVisibility',
+      'DETAIL_AUTO_THRESHOLDS',
+      'DETAIL_LEVELS',
+      'isDetailLevel',
+      'OPTICAL_REFERENCE_SIZE',
+      'OPTICAL_MIN_SIZE',
+      'OPTICAL_BOLD_WEIGHT_THRESHOLD',
+      'OPTICAL_MAX_FRAME_MULTIPLIER',
+      'OPTICAL_MAX_ICON_MULTIPLIER',
+      'OPTICAL_MAX_FINE_MULTIPLIER',
+      'OPTICAL_MAX_HALO_MULTIPLIER',
+      'OPTICAL_MAX_FONT_MULTIPLIER',
+      'OPTICAL_MAX_FRAME_STROKE',
+      'OPTICAL_MAX_ICON_STROKE',
+      'OPTICAL_MAX_FINE_STROKE',
+      'OPTICAL_MAX_HALO_WIDTH',
+      'composeExteriorFeatures',
+      'resolveContextBadge',
+      'resolveFrameContour',
+      'SPACE_CAP_Y',
+      'buildFrameClipPathId',
+      'FRAME_DASH_ARRAY',
+      'renderControlMeasureFallbackNodes',
+      'renderFrameNodes',
+      'resolveBattleDimension',
+      'resolveIdentityPresentation',
+      'BASE_CENTER_X',
+      'BASE_CENTER_Y',
+      'BASE_NOMINAL_SIZE',
+      'cloneBBox',
+      'createConstructionOctagon',
+      'createSafeZoneRegion',
+      'expandBBox',
+      'expandBBoxPoint',
+      'measureSvgNodesBounds',
+      'padBBox',
+      'SECTOR1_FALLBACK_BOUNDS',
+      'SECTOR2_FALLBACK_BOUNDS',
+      'renderSvgEnvelope',
+      'resolveSidcInput',
+    ] as const;
+
+    for (const name of prunedInternalExports) {
+      expect(name in coreRoot, `Expected internal helper "${name}" to be pruned from root`).toBe(
+        false,
+      );
+    }
   });
 
   it('exports all 7 v0.1 Core Tactical Pack symbol sets individually and via sets/core', () => {

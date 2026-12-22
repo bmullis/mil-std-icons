@@ -3,15 +3,16 @@ import {
   buildFrameGeometry,
   buildSidc,
   CONSTRUCTION_OCTAGON,
+  CORE_ENTITY_NAMES,
   createRenderer,
   describeSidc,
+  EXTENDED_ENTITY_NAMES,
   getCoreEntityName,
   getEntityName,
   renderSymbol,
   type SafeZoneRegion,
   SIDC_STANDARD_IDENTITIES,
   SIDC_STATUSES,
-  SPACE_CAP_Y,
   type SvgChildNode,
   type SvgElementNode,
   THEME_NAMES,
@@ -33,6 +34,8 @@ import {
 } from '../src/sets/core.js';
 import { cyberspaceSymbolSet } from '../src/sets/cyberspace.js';
 import { spaceSymbolSet } from '../src/sets/space.js';
+
+const SPACE_CAP_Y = 53;
 
 interface SampledPoint {
   readonly x: number;
@@ -1257,6 +1260,60 @@ describe('Extended v0.2 Symbol Sets — Space (05), Activities (40), and Cybersp
       assertSafeXml(rendered.svg);
     }
   });
+
+  it('enforces strict entity metadata parity across all 11 shipped symbol sets and sidc/entities.ts', () => {
+    const coreSetKeys = new Set(Object.keys(CORE_ENTITY_NAMES));
+    const extendedSetKeys = new Set(Object.keys(EXTENDED_ENTITY_NAMES));
+
+    // Zero Symbol Set key overlap between CORE_ENTITY_NAMES and EXTENDED_ENTITY_NAMES
+    for (const key of coreSetKeys) {
+      expect(extendedSetKeys.has(key), `Symbol Set "${key}" overlapped core/extended tables`).toBe(
+        false,
+      );
+    }
+
+    // Every one of the 224 shipped entities across all 11 sets matches sidc/entities.ts key + name 100%
+    let shippedCount = 0;
+    for (const set of allSymbolSets) {
+      for (const [code, entityDef] of Object.entries(set.entities ?? {})) {
+        shippedCount += 1;
+        const label = `${set.code}:${code}`;
+        expect(entityDef.code, label).toBe(code);
+        expect(getEntityName(set.code, code), `${label} entity name parity`).toBe(entityDef.name);
+
+        const sidc = buildSidc({ symbolSet: set.code, entityCode: code });
+        const fromStandalone = describeSidc(sidc);
+        const fromSets = describeSidc(sidc, { sets: allSymbolSets });
+        const fromRender = renderSymbol(sidc, { sets: allSymbolSets }).ariaLabel;
+        expect(fromSets, `${label} describeSidc({ sets }) vs standalone`).toBe(fromStandalone);
+        expect(fromRender, `${label} renderSymbol vs describeSidc({ sets })`).toBe(fromSets);
+      }
+    }
+    expect(shippedCount).toBe(224);
+
+    // Exact 1-to-1 parity between EXTENDED_ENTITY_NAMES and the 4 extended symbol sets (05, 25, 40, 60)
+    const extendedShippedSets = [
+      spaceSymbolSet,
+      controlMeasuresSymbolSet,
+      activitiesSymbolSet,
+      cyberspaceSymbolSet,
+    ] as const;
+    expect(Object.keys(EXTENDED_ENTITY_NAMES).sort()).toEqual(
+      extendedShippedSets.map((set) => set.code).sort(),
+    );
+
+    let extendedCount = 0;
+    for (const set of extendedShippedSets) {
+      const table = EXTENDED_ENTITY_NAMES[set.code];
+      expect(table, `Missing EXTENDED_ENTITY_NAMES table for ${set.code}`).toBeDefined();
+      const setEntries = Object.fromEntries(
+        Object.entries(set.entities ?? {}).map(([code, def]) => [code, def.name]),
+      );
+      expect(table, `Exact 1-to-1 parity for extended set ${set.code}`).toEqual(setEntries);
+      extendedCount += Object.keys(setEntries).length;
+    }
+    expect(extendedCount).toBe(84);
+  });
 });
 
 describe('Point Control Measures (25) & allSymbolSets barrel (Ticket 014)', () => {
@@ -1477,5 +1534,59 @@ describe('Point Control Measures (25) & allSymbolSets barrel (Ticket 014)', () =
       expect(describeSidc(converted.sidc), sidc15).toBe(expectedAria);
       assertSafeXml(rendered.svg);
     }
+  });
+
+  it('enforces strict entity metadata parity across all 11 shipped symbol sets and sidc/entities.ts', () => {
+    const coreSetKeys = new Set(Object.keys(CORE_ENTITY_NAMES));
+    const extendedSetKeys = new Set(Object.keys(EXTENDED_ENTITY_NAMES));
+
+    // Zero Symbol Set key overlap between CORE_ENTITY_NAMES and EXTENDED_ENTITY_NAMES
+    for (const key of coreSetKeys) {
+      expect(extendedSetKeys.has(key), `Symbol Set "${key}" overlapped core/extended tables`).toBe(
+        false,
+      );
+    }
+
+    // Every one of the 224 shipped entities across all 11 sets matches sidc/entities.ts key + name 100%
+    let shippedCount = 0;
+    for (const set of allSymbolSets) {
+      for (const [code, entityDef] of Object.entries(set.entities ?? {})) {
+        shippedCount += 1;
+        const label = `${set.code}:${code}`;
+        expect(entityDef.code, label).toBe(code);
+        expect(getEntityName(set.code, code), `${label} entity name parity`).toBe(entityDef.name);
+
+        const sidc = buildSidc({ symbolSet: set.code, entityCode: code });
+        const fromStandalone = describeSidc(sidc);
+        const fromSets = describeSidc(sidc, { sets: allSymbolSets });
+        const fromRender = renderSymbol(sidc, { sets: allSymbolSets }).ariaLabel;
+        expect(fromSets, `${label} describeSidc({ sets }) vs standalone`).toBe(fromStandalone);
+        expect(fromRender, `${label} renderSymbol vs describeSidc({ sets })`).toBe(fromSets);
+      }
+    }
+    expect(shippedCount).toBe(224);
+
+    // Exact 1-to-1 parity between EXTENDED_ENTITY_NAMES and the 4 extended symbol sets (05, 25, 40, 60)
+    const extendedShippedSets = [
+      spaceSymbolSet,
+      controlMeasuresSymbolSet,
+      activitiesSymbolSet,
+      cyberspaceSymbolSet,
+    ] as const;
+    expect(Object.keys(EXTENDED_ENTITY_NAMES).sort()).toEqual(
+      extendedShippedSets.map((set) => set.code).sort(),
+    );
+
+    let extendedCount = 0;
+    for (const set of extendedShippedSets) {
+      const table = EXTENDED_ENTITY_NAMES[set.code];
+      expect(table, `Missing EXTENDED_ENTITY_NAMES table for ${set.code}`).toBeDefined();
+      const setEntries = Object.fromEntries(
+        Object.entries(set.entities ?? {}).map(([code, def]) => [code, def.name]),
+      );
+      expect(table, `Exact 1-to-1 parity for extended set ${set.code}`).toEqual(setEntries);
+      extendedCount += Object.keys(setEntries).length;
+    }
+    expect(extendedCount).toBe(84);
   });
 });
