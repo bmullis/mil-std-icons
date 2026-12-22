@@ -21,6 +21,7 @@ import {
   svgPolygon,
   svgRect,
 } from '../src/index.js';
+import { measureSvgNodesBounds } from '../src/renderer/geometry.js';
 import {
   entity,
   fullFrameBottomDome,
@@ -833,6 +834,181 @@ describe('Extended Frame Geometry — Space (05), Activities (40), Cyberspace (6
       expect(cm.contour.bottom).toEqual({ x: 100, y: 155 });
       expect(cm.octagon.sector1).toEqual(cm.contour.sector1Bounds);
     }
+  });
+
+  it('produces consistent fillPath, strokePath, frameBBox, anchors, auxiliary marks, and contour bounds across every (BattleDimension, AffiliationPaletteKey) pair', () => {
+    for (const dimension of ALL_DIMENSIONS) {
+      for (const shape of ALL_SHAPES) {
+        const frame = getFrameFor(dimension, shape);
+        const label = `${dimension}/${shape}`;
+
+        // 1. Open vs closed SVG path contract
+        if (frame.isOpenFrame) {
+          expect(frame.strokePath.endsWith('Z'), `${label} open strokePath unclosed`).toBe(false);
+          expect(frame.fillPath, `${label} open fillPath closes strokePath`).toBe(
+            `${frame.strokePath} Z`,
+          );
+        } else {
+          expect(frame.fillPath, `${label} closed fillPath === strokePath`).toBe(frame.strokePath);
+          expect(frame.fillPath.endsWith(' Z'), `${label} closed path ends with Z`).toBe(true);
+        }
+
+        // 2. Measured SVG fillPath bounds match frameBBox exactly (floor/ceil for Bezier sub-pixel extrema)
+        const measuredFill = measureSvgNodesBounds([svgPath(frame.fillPath)]);
+        expect(measuredFill, `${label} measurable fillPath`).toBeDefined();
+        if (measuredFill !== undefined) {
+          expect(Math.floor(measuredFill.bbox.minX + 1e-6), `${label} fillPath minX`).toBe(
+            frame.frameBBox.minX,
+          );
+          expect(Math.floor(measuredFill.bbox.minY + 1e-6), `${label} fillPath minY`).toBe(
+            frame.frameBBox.minY,
+          );
+          expect(Math.ceil(measuredFill.bbox.maxX - 1e-6), `${label} fillPath maxX`).toBe(
+            frame.frameBBox.maxX,
+          );
+          expect(Math.ceil(measuredFill.bbox.maxY - 1e-6), `${label} fillPath maxY`).toBe(
+            frame.frameBBox.maxY,
+          );
+        }
+
+        // 3. Analytical contour extents align with frameBBox (accounting for Space top cap at y = 53)
+        expect(Math.floor(frame.contour.left.x + 1e-6), `${label} contour left vs minX`).toBe(
+          frame.frameBBox.minX,
+        );
+        expect(Math.ceil(frame.contour.right.x - 1e-6), `${label} contour right vs maxX`).toBe(
+          frame.frameBBox.maxX,
+        );
+        expect(Math.ceil(frame.contour.bottom.y - 1e-6), `${label} contour bottom vs maxY`).toBe(
+          frame.frameBBox.maxY,
+        );
+
+        if (dimension === 'space') {
+          expect(frame.contour.top.y, `${label} Space contour top at SPACE_CAP_Y`).toBe(
+            SPACE_CAP_Y,
+          );
+          expect(frame.spaceCapPath, `${label} Space cap path present`).toBeDefined();
+          const measuredCap = measureSvgNodesBounds([svgPath(frame.spaceCapPath ?? '')]);
+          expect(measuredCap, `${label} measurable Space cap`).toBeDefined();
+          const capChord = frame.contour.xSpan(SPACE_CAP_Y);
+          expect(capChord, `${label} Space cap chord`).not.toBeNull();
+          if (measuredCap !== undefined && measuredFill !== undefined && capChord !== null) {
+            expect(measuredCap.bbox.maxY, `${label} Space cap bottom edge`).toBeCloseTo(
+              SPACE_CAP_Y,
+              2,
+            );
+            expect(measuredCap.bbox.minX, `${label} Space cap left chord`).toBeCloseTo(
+              capChord[0],
+              1,
+            );
+            expect(measuredCap.bbox.maxX, `${label} Space cap right chord`).toBeCloseTo(
+              capChord[1],
+              1,
+            );
+            expect(measuredCap.bbox.minY, `${label} Space cap apex vs fillPath minY`).toBeCloseTo(
+              measuredFill.bbox.minY,
+              1,
+            );
+          }
+        } else {
+          expect(frame.spaceCapPath, `${label} no Space cap`).toBeUndefined();
+          expect(Math.floor(frame.contour.top.y + 1e-6), `${label} contour top vs minY`).toBe(
+            frame.frameBBox.minY,
+          );
+        }
+
+        // 4. Installation bar & bbox consistency
+        if (dimension === 'land-installation') {
+          expect(frame.installationBar, `${label} installationBar present`).toBeDefined();
+          if (frame.installationBar !== undefined) {
+            expect(frame.bbox.minY, `${label} bbox includes installationBar`).toBe(
+              frame.installationBar.y,
+            );
+            expect(frame.bbox.maxY, `${label} bbox bottom matches frameBBox`).toBe(
+              frame.frameBBox.maxY,
+            );
+          }
+        } else {
+          expect(frame.installationBar, `${label} no installationBar`).toBeUndefined();
+          expect(frame.bbox, `${label} bbox equals frameBBox`).toEqual(frame.frameBBox);
+        }
+
+        // 5. Attachment anchors stay grounded within frameBBox (HQ on left side, symmetric Feint)
+        expect(frame.hqAttachX, `${label} hqAttachX >= minX`).toBeGreaterThanOrEqual(
+          frame.frameBBox.minX,
+        );
+        expect(frame.hqAttachX, `${label} hqAttachX < center`).toBeLessThan(100);
+        expect(frame.hqAttachY, `${label} hqAttachY >= minY`).toBeGreaterThanOrEqual(
+          frame.frameBBox.minY,
+        );
+        expect(frame.hqAttachY, `${label} hqAttachY <= maxY`).toBeLessThanOrEqual(
+          frame.frameBBox.maxY,
+        );
+        expect(frame.feintLeftX + frame.feintRightX, `${label} feint X symmetry`).toBe(200);
+        expect(frame.feintLeftX, `${label} feintLeftX >= minX`).toBeGreaterThanOrEqual(
+          frame.frameBBox.minX,
+        );
+        expect(frame.feintRightX, `${label} feintRightX <= maxX`).toBeLessThanOrEqual(
+          frame.frameBBox.maxX,
+        );
+        expect(frame.feintBaseY, `${label} feintBaseY >= minY`).toBeGreaterThanOrEqual(
+          frame.frameBBox.minY,
+        );
+        expect(frame.feintBaseY, `${label} feintBaseY <= maxY`).toBeLessThanOrEqual(
+          frame.frameBBox.maxY,
+        );
+
+        // 6. Octagon Sector 1/2 bounds stay synchronized with contour
+        expect(frame.octagon.sector1, `${label} octagon.sector1 === contour.sector1Bounds`).toBe(
+          frame.contour.sector1Bounds,
+        );
+        expect(frame.octagon.sector2, `${label} octagon.sector2 === contour.sector2Bounds`).toBe(
+          frame.contour.sector2Bounds,
+        );
+      }
+    }
+
+    // 7. Exact parametric SVG path parity for curved & composite shapes
+    expect(getFrameFor('land-unit', 'friend').fillPath).toBe('M 28 52 H 172 V 148 H 28 Z');
+    expect(getFrameFor('land-equipment', 'friend').fillPath).toBe(
+      'M 44 100 A 56 56 0 1 1 156 100 A 56 56 0 1 1 44 100 Z',
+    );
+    expect(getFrameFor('land-unit', 'hostile').fillPath).toBe(
+      'M 100 32 L 168 100 L 100 168 L 32 100 Z',
+    );
+    expect(getFrameFor('land-unit', 'neutral').fillPath).toBe('M 45 45 H 155 V 155 H 45 Z');
+    expect(getFrameFor('land-unit', 'unknown').fillPath).toBe(
+      'M 64 64 A 36 30 0 0 1 136 64 A 30 36 0 0 1 136 136 A 36 30 0 0 1 64 136 A 30 36 0 0 1 64 64 Z',
+    );
+    expect(getFrameFor('air', 'unknown').strokePath).toBe(
+      'M 52 155 V 132 C 24 128 24 74 58 68 C 64 34 136 34 142 68 C 176 74 176 128 148 132 V 155',
+    );
+    expect(getFrameFor('sea-subsurface', 'unknown').strokePath).toBe(
+      'M 52 45 V 68 C 24 72 24 126 58 132 C 64 166 136 166 142 132 C 176 126 176 72 148 68 V 45',
+    );
+    expect(getFrameFor('space', 'friend').spaceCapPath).toBe(
+      'M 71.43 53 A 55 55 0 0 1 128.57 53 Z',
+    );
+    expect(getFrameFor('space', 'hostile').spaceCapPath).toBe('M 85.7 53 L 100 40 L 114.3 53 Z');
+    expect(getFrameFor('space', 'neutral').spaceCapPath).toBe('M 45 53 V 45 H 155 V 53 Z');
+    expect(getFrameFor('space', 'unknown').spaceCapPath).toBe(
+      'M 66.82 53 C 83.13 39 116.87 39 133.18 53 Z',
+    );
+    expect(getFrameFor('activity', 'friend').activityCornerPaths).toEqual([
+      'M 28 52 H 44 V 62 H 28 Z',
+      'M 156 52 H 172 V 62 H 156 Z',
+    ]);
+    expect(getFrameFor('activity', 'hostile').activityCornerPaths).toEqual([
+      'M 92 40 L 83 49 L 87 53 L 96 44 Z',
+      'M 108 40 L 117 49 L 113 53 L 104 44 Z',
+    ]);
+    expect(getFrameFor('activity', 'neutral').activityCornerPaths).toEqual([
+      'M 45 45 H 58 V 55 H 45 Z',
+      'M 142 45 H 155 V 55 H 142 Z',
+    ]);
+    expect(getFrameFor('activity', 'unknown').activityCornerPaths).toEqual([
+      'M 67.01 52 A 36 30 0 0 1 78.4 40 L 82 44 L 74 52 Z',
+      'M 121.6 40 A 36 30 0 0 1 132.99 52 L 126 52 L 118 44 Z',
+    ]);
   });
 
   it('expands unframed viewBox accurately for curved paths, elliptical arc crests, compound primitives, and thick strokes via renderSymbol', () => {
