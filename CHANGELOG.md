@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking (`v0.3.0`) — Severed `@mil-std-icons/core/maplibre` → `@mil-std-icons/core/cot` static coupling:** Removed `CotSymbolInput` (`{ cotType }`) from `MapLibreSymbolInput` and `sidcOptions` from `MapLibreRasterizeOptions` so consumers importing `@mil-std-icons/core/maplibre` no longer silently bundle CoT mapping/marker tables or all 11 symbol sets (`sets/all`). Callers rendering CoT types for MapLibre should pass `renderCotSymbol(cotType, { themeMode: 'resolved', ... })` (or a scoped `createCotRenderer(...)` result) directly as a `PreRenderedSymbolInput`.
+
+### Added
+
+- **Scoped, Tree-Shakeable `createCotRenderer` (`@mil-std-icons/core/cot`):** Added `createCotRenderer(defaults?)` (returning `CotSymbolRenderer`, mirroring `createRenderer`) with zero static reference to `allSymbolSets`, enabling consumers bundling a subset of symbol sets (such as `[landUnitSymbolSet]`) to completely tree-shake out unused symbol sets while keeping `renderCotSymbol()` as the zero-config 11-set convenience entrypoint.
+
 ## [0.2.0] - 2026-12-21
 
 Architecture and scope recorded in [ADR-0003](docs/adr/0003-v02-legacy-and-extended-symbol-sets.md).
@@ -38,5 +48,6 @@ Architecture and scope recorded in [ADR-0003](docs/adr/0003-v02-legacy-and-exten
 - **Interactive Playground & Automated Verification:** Offline-capable Vite playground (`apps/playground`) with symbol catalog, SIDC/CoT composer, 4-theme & surface switcher, Multi-Scale Readability Lab (`20px–64px`), MapLibre GL smoke demo, and Vitest + Playwright visual/contrast E2E test suites.
 - **Open-Source & npm Release Infrastructure:** Dual licensing (`MIT OR Apache-2.0`), community health files (`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`), GitHub issue/PR templates, npm release workflow (`.github/workflows/release.yml`), and release playbook (`docs/releasing.md`).
 
+[Unreleased]: https://github.com/bmullis/mil-std-icons/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/bmullis/mil-std-icons/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/bmullis/mil-std-icons/releases/tag/v0.1.0

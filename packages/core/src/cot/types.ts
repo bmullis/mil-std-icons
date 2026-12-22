@@ -184,10 +184,15 @@ export interface CotAtomSidcMapping {
   readonly canonical?: boolean;
 }
 
-/** Configuration options for `renderCotSymbol`. */
+/** Configuration options for `renderCotSymbol` and `createCotRenderer`. */
 export interface RenderCotSymbolOptions extends RenderSymbolOptions {
   /** Optional SIDC field overrides applied when rendering an atom CoT Type (`a-*`). */
   readonly sidcOptions?: CotToSidcOptions;
+}
+
+/** Reusable scoped CoT renderer returned by `createCotRenderer`. */
+export interface CotSymbolRenderer {
+  renderCotSymbol(cotType: string, overrides?: RenderCotSymbolOptions): RenderCotSymbolResult;
 }
 
 /** Structured result returned by `renderCotSymbol`. */

@@ -1,9 +1,6 @@
-import { renderCotSymbol } from '../cot/render.js';
-import type { CotToSidcOptions } from '../cot/types.js';
 import { type AnchorPoint, type RenderSymbolOptions, renderSymbol } from '../renderer/render.js';
 import type { ParsedSidc } from '../sidc/types.js';
 import type {
-  CotSymbolInput,
   MapLibreIconOffset,
   MapLibreRasterizeOptions,
   MapLibreStyleImageData,
@@ -107,15 +104,6 @@ function isPreRenderedInput(input: MapLibreSymbolInput): input is PreRenderedSym
   );
 }
 
-function isCotSymbolInput(input: MapLibreSymbolInput): input is CotSymbolInput {
-  return (
-    typeof input === 'object' &&
-    input !== null &&
-    'cotType' in input &&
-    typeof (input as { cotType?: unknown }).cotType === 'string'
-  );
-}
-
 function isParsedSidcInput(input: MapLibreSymbolInput): input is ParsedSidc {
   return (
     typeof input === 'object' &&
@@ -127,7 +115,7 @@ function isParsedSidcInput(input: MapLibreSymbolInput): input is ParsedSidc {
 
 function extractCoreRenderOptions(
   options?: MapLibreRasterizeOptions,
-): Omit<RenderSymbolOptions, 'themeMode'> & { readonly sidcOptions?: CotToSidcOptions } {
+): Omit<RenderSymbolOptions, 'themeMode'> {
   if (options === undefined) {
     return {};
   }
@@ -144,15 +132,20 @@ function extractCoreRenderOptions(
 }
 
 /**
- * Resolves any supported `MapLibreSymbolInput` into a rendered symbol structure,
- * strictly enforcing `themeMode: 'resolved'` for Canvas/WebGL rasterization safety.
+ * Resolves any supported `MapLibreSymbolInput` (`string`, `ParsedSidc`, or `PreRenderedSymbolInput`)
+ * into a rendered symbol structure, strictly enforcing `themeMode: 'resolved'` when rendering SIDCs
+ * for Canvas/WebGL rasterization safety.
+ *
+ * Callers rendering Cursor on Target (`CoT Type`) symbols should pass the result of
+ * `renderCotSymbol(cotType, { themeMode: 'resolved', ... })` (or a scoped `createCotRenderer(...)`
+ * call) directly as a pre-rendered input.
  */
 export function resolveSymbolForMapLibre(
   input: MapLibreSymbolInput,
   options?: MapLibreRasterizeOptions,
 ): RenderedMapLibreSymbol {
   if (typeof input === 'string') {
-    const { sidcOptions: _sidcOptions, ...renderOptions } = extractCoreRenderOptions(options);
+    const renderOptions = extractCoreRenderOptions(options);
     return renderSymbol(input, {
       ...renderOptions,
       themeMode: 'resolved',
@@ -184,17 +177,8 @@ export function resolveSymbolForMapLibre(
     return input;
   }
 
-  if (isCotSymbolInput(input)) {
-    const coreOptions = extractCoreRenderOptions(options);
-    return renderCotSymbol(input.cotType, {
-      ...coreOptions,
-      sidcOptions: input.sidcOptions ?? coreOptions.sidcOptions,
-      themeMode: 'resolved',
-    });
-  }
-
   if (isParsedSidcInput(input)) {
-    const { sidcOptions: _sidcOptions, ...renderOptions } = extractCoreRenderOptions(options);
+    const renderOptions = extractCoreRenderOptions(options);
     return renderSymbol(input, {
       ...renderOptions,
       themeMode: 'resolved',
@@ -202,7 +186,7 @@ export function resolveSymbolForMapLibre(
   }
 
   throw new RangeError(
-    'Expected a 20-digit SIDC string, ParsedSidc, { cotType }, or pre-rendered { svg, width, height, anchor } object.',
+    'Expected a 20-digit SIDC string, ParsedSidc, or pre-rendered { svg, width, height, anchor } object.',
   );
 }
 
@@ -308,11 +292,12 @@ function createCanvas2DContext(
 }
 
 /**
- * Renders a SIDC, `ParsedSidc`, `{ cotType }`, or pre-rendered symbol into a DPR-scaled
- * `HTMLImageElement` alongside MapLibre alignment metadata (`anchor`, `iconOffset`, `pixelRatio`).
+ * Renders a 20-digit SIDC, `ParsedSidc`, or pre-rendered symbol (such as a `renderCotSymbol()`
+ * result) into a DPR-scaled `HTMLImageElement` alongside MapLibre alignment metadata (`anchor`,
+ * `iconOffset`, `pixelRatio`).
  *
- * Always renders with `themeMode: 'resolved'` so standalone SVG images display accurately on
- * Canvas and WebGL targets without depending on external CSS custom properties.
+ * Always renders SIDC inputs with `themeMode: 'resolved'` so standalone SVG images display
+ * accurately on Canvas and WebGL targets without depending on external CSS custom properties.
  */
 export async function renderSymbolToImage(
   input: MapLibreSymbolInput,
@@ -359,11 +344,11 @@ function validateStyleImageData(imageData: MapLibreStyleImageData): MapLibreStyl
 }
 
 /**
- * Renders a SIDC, `ParsedSidc`, `{ cotType }`, or pre-rendered symbol into a MapLibre-compatible
- * RGBA buffer (`{ width, height, data: Uint8ClampedArray }`) scaled by `pixelRatio`, together with
- * `anchor`, `iconOffset`, and `rendered` metadata.
+ * Renders a 20-digit SIDC, `ParsedSidc`, or pre-rendered symbol (such as a `renderCotSymbol()`
+ * result) into a MapLibre-compatible RGBA buffer (`{ width, height, data: Uint8ClampedArray }`)
+ * scaled by `pixelRatio`, together with `anchor`, `iconOffset`, and `rendered` metadata.
  *
- * Always renders with `themeMode: 'resolved'` for Canvas/WebGL fidelity.
+ * Always renders SIDC inputs with `themeMode: 'resolved'` for Canvas/WebGL fidelity.
  */
 export async function renderSymbolToImageData(
   input: MapLibreSymbolInput,

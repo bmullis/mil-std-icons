@@ -14,8 +14,10 @@ import type {
 } from './types.js';
 
 /**
- * Rasterizes a MIL-STD tactical symbol or CoT marker at the active `pixelRatio` (with
- * `themeMode: 'resolved'` enforced) and registers it on a MapLibre GL `Map` via `map.addImage()`.
+ * Rasterizes a MIL-STD tactical symbol (20-digit SIDC string, `ParsedSidc`, or pre-rendered
+ * `{ svg, width, height, anchor }` object such as a `renderCotSymbol()` result) at the active
+ * `pixelRatio` (with `themeMode: 'resolved'` enforced for SIDC inputs) and registers it on a
+ * MapLibre GL `Map` via `map.addImage()`.
  *
  * - If `map.hasImage(id)` is already `true` and `options.overwrite` is not enabled, skips
  *   rasterization and returns `{ added: false, ... }` with the symbol's alignment metadata.

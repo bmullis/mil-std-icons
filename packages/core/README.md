@@ -27,7 +27,7 @@ pnpm add @mil-std-icons/core
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@mil-std-icons/core`                         | SIDC engine (`parseSidc`, `validateSidc`, `buildSidc`, `describeSidc`), SVG renderer (`renderSymbol`, `createRenderer`), themes, optical sizing, and registry helpers |
 | `@mil-std-icons/core/legacy`                  | Opt-in 15-character MIL-STD-2525C converter (`isSidc15`, `sidc15To20`, `normalizeSidc`) with structured lossy-field diagnostics                                       |
-| `@mil-std-icons/core/cot`                     | `parseCotType`, `cotToSidc`, `sidcToCot`, `renderCotSymbol` across all 11 symbol sets, plus 12 non-atom tactical markers                                              |
+| `@mil-std-icons/core/cot`                     | `parseCotType`, `cotToSidc`, `sidcToCot`, `createCotRenderer`, `renderCotSymbol` across all 11 symbol sets, plus 12 non-atom tactical markers                         |
 | `@mil-std-icons/core/maplibre`                | `addMilStdImage`, `renderSymbolToImage`, `renderSymbolToImageData`, `computeMapLibreIconOffset`, `svgToDataUri`                                                       |
 | `@mil-std-icons/core/sets/core`               | Backwards-compatible v0.1 barrel exporting the 7 Core Tactical Pack symbol sets (`coreSymbolSets` — 140 entities, 103 modifiers)                                      |
 | `@mil-std-icons/core/sets/all`                | Convenience barrel exporting all 11 v0.2 symbol sets (`allSymbolSets` — 224 curated entities, 138 Sector 1/2 modifiers)                                               |
@@ -133,31 +133,58 @@ const compactMarker = renderSymbol('10031000161211000100', {
 
 ### Cursor on Target (CoT) Bridge
 
+Use `createCotRenderer({ sets })` when bundling a subset of symbol sets so unused sets are completely tree-shaken, or `renderCotSymbol()` for zero-config rendering across all 11 sets:
+
 ```ts
-import { cotToSidc, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
-import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+import { cotToSidc, createCotRenderer, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
+import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
 
 const sidcResult = cotToSidc('a-f-G-U-C-I');
 const landingZone = cotToSidc('a-f-G-G-G-P-L-Z');
+
+// Tree-shakeable scoped CoT renderer (excludes unused symbol sets and sets/all)
+const cotRenderer = createCotRenderer({
+  size: 48,
+  theme: 'low-light',
+  sets: [landUnitSymbolSet],
+});
+const infantrySvg = cotRenderer.renderCotSymbol('a-f-G-U-C-I');
+
+// Zero-config convenience entrypoint (defaults to all 11 symbol sets)
 const alertSvg = renderCotSymbol('b-a-o-tbl', {
   size: 48,
   theme: 'high-contrast',
-  sets: allSymbolSets,
 });
 const cotResult = sidcToCot('10030500001102000000'); // 'a-f-P-S'
 ```
 
 ### MapLibre GL Helper
 
-```ts
-import { addMilStdImage } from '@mil-std-icons/core/maplibre';
-import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+`@mil-std-icons/core/maplibre` accepts 20-digit SIDC strings, `ParsedSidc` objects, or pre-rendered `{ svg, width, height, anchor }` results without statically pulling in `@mil-std-icons/core/cot` or unused symbol sets:
 
+```ts
+import { createCotRenderer } from '@mil-std-icons/core/cot';
+import { addMilStdImage } from '@mil-std-icons/core/maplibre';
+import { controlMeasuresSymbolSet } from '@mil-std-icons/core/sets/control-measures';
+import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
+
+// Register a 20-digit SIDC directly (CoT tables and unused symbol sets stay tree-shaken out)
 const { iconOffset } = await addMilStdImage(map, 'friendly-checkpoint', '10032500001303000000', {
   size: 40,
   theme: 'low-light',
   detail: 'auto',
-  sets: allSymbolSets,
+  sets: [controlMeasuresSymbolSet],
+  overwrite: true,
+});
+
+// Or pass a pre-rendered CoT symbol directly into addMilStdImage
+const cotRenderer = createCotRenderer({
+  size: 40,
+  theme: 'low-light',
+  themeMode: 'resolved',
+  sets: [landUnitSymbolSet],
+});
+await addMilStdImage(map, 'cot-infantry', cotRenderer.renderCotSymbol('a-f-G-U-C-I'), {
   overwrite: true,
 });
 ```

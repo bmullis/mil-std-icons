@@ -6,6 +6,7 @@ import {
   COT_MODULE,
   COT_TACTICAL_MARKERS,
   cotToSidc,
+  createCotRenderer,
   listCotTacticalMarkers,
   parseCotType,
   renderCotSymbol,
@@ -79,6 +80,7 @@ describe('@mil-std-icons/core entrypoints', () => {
     expect(typeof cotToSidc).toBe('function');
     expect(typeof sidcToCot).toBe('function');
     expect(typeof renderCotSymbol).toBe('function');
+    expect(typeof createCotRenderer).toBe('function');
     expect(typeof listCotTacticalMarkers).toBe('function');
     expect(Object.keys(COT_TACTICAL_MARKERS).length).toBeGreaterThanOrEqual(12);
 
