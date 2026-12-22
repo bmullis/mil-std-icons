@@ -1,9 +1,4 @@
-import type {
-  CotToSidcOptions,
-  RenderCotSymbolOptions,
-  RenderCotSymbolResult,
-} from '../cot/types.js';
-import type { AnchorPoint, RenderSymbolResult } from '../renderer/render.js';
+import type { AnchorPoint, RenderSymbolOptions, RenderSymbolResult } from '../renderer/render.js';
 import type { ParsedSidc } from '../sidc/types.js';
 import type { ThemeMode } from '../themes/types.js';
 
@@ -40,7 +35,12 @@ export interface MapLibreMapLike {
   updateImage?(id: string, image: MapLibreStyleImageData): void;
 }
 
-/** Pre-rendered symbol object accepted by MapLibre rasterization helpers. */
+/**
+ * Pre-rendered symbol object accepted by MapLibre rasterization helpers.
+ * Callers rendering Cursor on Target (`CoT Type`) symbols can pass the result of
+ * `renderCotSymbol(cotType, { themeMode: 'resolved', ... })` (or `createCotRenderer(...)`)
+ * directly here.
+ */
 export interface PreRenderedSymbolInput {
   readonly svg: string;
   readonly width: number;
@@ -48,18 +48,11 @@ export interface PreRenderedSymbolInput {
   readonly anchor: AnchorPoint;
 }
 
-/** Cursor on Target (`CoT Type`) input accepted by MapLibre rasterization helpers. */
-export interface CotSymbolInput {
-  readonly cotType: string;
-  readonly sidcOptions?: CotToSidcOptions;
-}
-
 /** Supported symbol inputs for `@mil-std-icons/core/maplibre` rasterization and registration. */
-export type MapLibreSymbolInput = string | ParsedSidc | CotSymbolInput | PreRenderedSymbolInput;
+export type MapLibreSymbolInput = string | ParsedSidc | PreRenderedSymbolInput;
 
 /** Resolved symbol metadata preserved alongside rasterized MapLibre outputs. */
-export type RenderedMapLibreSymbol =
-  RenderSymbolResult | RenderCotSymbolResult | PreRenderedSymbolInput;
+export type RenderedMapLibreSymbol = RenderSymbolResult | PreRenderedSymbolInput;
 
 /** Custom hook for loading an SVG string into an `HTMLImageElement` (for tests or custom runtimes). */
 export type SvgImageLoader = (
@@ -78,11 +71,11 @@ export type SvgImageDataRasterizer = (
 /**
  * Options for rasterizing a symbol into an `HTMLImageElement` or `ImageData`-like RGBA buffer.
  *
- * Inherits all `RenderCotSymbolOptions` (including `size`, `theme`, `opticalSizing` default `true`,
- * `detail` default `'full'`, `halo`, `strokeWidth`, `idPrefix`, `sets`, `registry`, and `sidcOptions`).
+ * Inherits all `RenderSymbolOptions` (including `size`, `theme`, `opticalSizing` default `true`,
+ * `detail` default `'full'`, `halo`, `strokeWidth`, `idPrefix`, `sets`, and `registry`).
  * When caching rasterized map sprites by ID, key caches by `(id/sidc, size, theme, opticalSizing, detail)`.
  */
-export interface MapLibreRasterizeOptions extends Omit<RenderCotSymbolOptions, 'themeMode'> {
+export interface MapLibreRasterizeOptions extends Omit<RenderSymbolOptions, 'themeMode'> {
   /**
    * Accepted for call-site compatibility when forwarding `RenderSymbolOptions`,
    * but always coerced to `'resolved'` because standalone Canvas/WebGL SVGs cannot

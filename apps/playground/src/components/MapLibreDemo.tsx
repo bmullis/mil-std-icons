@@ -1,4 +1,5 @@
 import type { ThemeMode, ThemeName } from '@mil-std-icons/core';
+import { renderCotSymbol } from '@mil-std-icons/core/cot';
 import {
   addMilStdImage,
   computeMapLibreIconOffset,
@@ -454,7 +455,15 @@ export function MapLibreDemo({
       let count = 0;
 
       for (const marker of DEMO_MARKERS) {
-        const symbolInput = marker.kind === 'cot' ? { cotType: marker.cotType } : marker.sidc;
+        const symbolInput =
+          marker.kind === 'cot'
+            ? renderCotSymbol(marker.cotType, {
+                theme,
+                themeMode: 'resolved',
+                size: 48,
+                registry: allRegistry,
+              })
+            : marker.sidc;
         const result = await addMilStdImage(activeMap, marker.imageId, symbolInput, {
           theme,
           size: 48,

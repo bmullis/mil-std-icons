@@ -9,7 +9,6 @@ export { addMilStdImage, registerSymbolImage } from './register.js';
 export type {
   AddMilStdImageOptions,
   AddMilStdImageResult,
-  CotSymbolInput,
   MapLibreAddImageOptions,
   MapLibreExistingImageLike,
   MapLibreIconOffset,

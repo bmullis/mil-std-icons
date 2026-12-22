@@ -20,6 +20,7 @@ export {
   parseCotType,
 } from './parser.js';
 export { renderCotSymbol } from './render.js';
+export { createCotRenderer } from './renderer.js';
 export {
   COT_AFFILIATIONS,
   COT_BATTLE_DIMENSIONS,
@@ -30,6 +31,7 @@ export {
   type CotMarkerAnchorMode,
   type CotNonAtomRootCategory,
   type CotRootCategory,
+  type CotSymbolRenderer,
   type CotTacticalMarkerCategory,
   type CotTacticalMarkerMetadata,
   type CotToSidcOptions,

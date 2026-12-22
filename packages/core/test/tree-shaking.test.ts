@@ -522,4 +522,174 @@ describe('Symbol Set Tree-Shaking Isolation', () => {
       }
     }
   });
+
+  it('excludes CoT mapping/marker tables and all 10 unused symbol sets when importing addMilStdImage / renderSymbolToImage with landUnitSymbolSet', async () => {
+    const forbiddenFromOtherSetsAndCot = [
+      // Other 10 symbol sets
+      'Fixed Wing Aircraft',
+      'Lighter Than Air Craft',
+      'Anti-Ballistic Missile',
+      'Cruise Missile',
+      'Cross-Country Truck',
+      'Mine Clearing Equipment',
+      'Petroleum Facility',
+      'Power Generation Station',
+      'Aircraft Carrier',
+      'Replenishment Oiler',
+      'Snorkeling Submarine',
+      'Autonomous Underwater Vehicle',
+      'Crewed Space Vehicle',
+      'Deep Space Probe',
+      'Target Reference Point',
+      'Forward Arming and Refueling Point',
+      'Bombing/IED Explosion',
+      'Civil Disturbance/Riot',
+      'Defensive Cyber Operations',
+      'Phishing/Social Engineering',
+      // CoT mapping & tactical marker tables
+      'G-U-C-I',
+      'G-G-F-P-T-R',
+      'A-M-F-Q',
+      'b-a-o-tbl',
+      '911 / Emergency Alert',
+      'Sensor Point of Interest',
+      'Ring the Bell / Panic Alert',
+      'MEDEVAC / CASEVAC Request',
+      // Legacy 2525C tables
+      'DROPPED_COUNTRY_CODE',
+    ];
+
+    const maplibreSrcBundle = await bundleVirtualEntry(`
+      import { addMilStdImage, renderSymbolToImage } from './src/maplibre.ts';
+      import { landUnitSymbolSet } from './src/sets/land-unit.ts';
+
+      export function registerUnit(map: any) {
+        return {
+          add: addMilStdImage(map, 'infantry', '10031000001211000000', { sets: [landUnitSymbolSet] }),
+          img: renderSymbolToImage('10031000001211000000', { sets: [landUnitSymbolSet] }),
+        };
+      }
+    `);
+
+    expect(maplibreSrcBundle).toContain('Infantry');
+    expect(maplibreSrcBundle).toContain('Mechanized Infantry');
+    for (const marker of forbiddenFromOtherSetsAndCot) {
+      expect(
+        maplibreSrcBundle,
+        `Expected maplibre + land-unit bundle to exclude "${marker}"`,
+      ).not.toContain(marker);
+    }
+
+    if (existsSync(resolve(packageDir, 'dist/maplibre.js'))) {
+      const maplibreBuiltBundle = await bundleVirtualEntry(`
+        import { addMilStdImage, renderSymbolToImage } from '@mil-std-icons/core/maplibre';
+        import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
+
+        export function registerUnit(map: any) {
+          return {
+            add: addMilStdImage(map, 'infantry', '10031000001211000000', { sets: [landUnitSymbolSet] }),
+            img: renderSymbolToImage('10031000001211000000', { sets: [landUnitSymbolSet] }),
+          };
+        }
+      `);
+
+      expect(maplibreBuiltBundle).toContain('Infantry');
+      for (const marker of forbiddenFromOtherSetsAndCot) {
+        expect(
+          maplibreBuiltBundle,
+          `Expected built maplibre + land-unit bundle to exclude "${marker}"`,
+        ).not.toContain(marker);
+      }
+    }
+  });
+
+  it('excludes sets/all and all 10 unused symbol sets when importing createCotRenderer from @mil-std-icons/core/cot with landUnitSymbolSet', async () => {
+    const forbiddenFromOtherTenSets = [
+      // 01 Air
+      'Fixed Wing Aircraft',
+      'Lighter Than Air Craft',
+      // 02 Air Missile
+      'Anti-Ballistic Missile',
+      'Cruise Missile',
+      // 05 Space
+      'Crewed Space Vehicle',
+      'Deep Space Probe',
+      // 15 Land Equipment
+      'Cross-Country Truck',
+      'Mine Clearing Equipment',
+      // 20 Land Installations
+      'Petroleum Facility',
+      'Power Generation Station',
+      // 25 Control Measures
+      'Target Reference Point',
+      'Forward Arming and Refueling Point',
+      // 30 Sea Surface
+      'Aircraft Carrier',
+      'Replenishment Oiler',
+      // 35 Sea Subsurface
+      'Snorkeling Submarine',
+      'Autonomous Underwater Vehicle',
+      // 40 Activities
+      'Bombing/IED Explosion',
+      'Civil Disturbance/Riot',
+      // 60 Cyberspace
+      'Defensive Cyber Operations',
+      'Phishing/Social Engineering',
+      // Legacy 2525C
+      'DROPPED_COUNTRY_CODE',
+    ];
+
+    const scopedCotSrcBundle = await bundleVirtualEntry(`
+      import { createCotRenderer } from './src/cot.ts';
+      import { landUnitSymbolSet } from './src/sets/land-unit.ts';
+
+      const cot = createCotRenderer({ sets: [landUnitSymbolSet] });
+
+      export function renderCot(cotType: string) {
+        return cot.renderCotSymbol(cotType);
+      }
+    `);
+
+    expect(scopedCotSrcBundle).toContain('Infantry');
+    expect(scopedCotSrcBundle).toContain('Mechanized Infantry');
+    expect(scopedCotSrcBundle).toContain('911 / Emergency Alert');
+    for (const marker of forbiddenFromOtherTenSets) {
+      expect(
+        scopedCotSrcBundle,
+        `Expected createCotRenderer + land-unit bundle to exclude "${marker}"`,
+      ).not.toContain(marker);
+    }
+
+    const zeroConfigCotSrcBundle = await bundleVirtualEntry(`
+      import { renderCotSymbol } from './src/cot.ts';
+
+      export function renderCot(cotType: string) {
+        return renderCotSymbol(cotType);
+      }
+    `);
+    expect(zeroConfigCotSrcBundle).toContain('Aircraft Carrier');
+    expect(scopedCotSrcBundle.length).toBeLessThan(zeroConfigCotSrcBundle.length);
+
+    if (existsSync(resolve(packageDir, 'dist/cot.js'))) {
+      const scopedCotBuiltBundle = await bundleVirtualEntry(`
+        import { createCotRenderer } from '@mil-std-icons/core/cot';
+        import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
+
+        const cot = createCotRenderer({ sets: [landUnitSymbolSet] });
+
+        export function renderCot(cotType: string) {
+          return cot.renderCotSymbol(cotType);
+        }
+      `);
+
+      expect(scopedCotBuiltBundle).toContain('Infantry');
+      expect(scopedCotBuiltBundle).toContain('911 / Emergency Alert');
+      for (const marker of forbiddenFromOtherTenSets) {
+        expect(
+          scopedCotBuiltBundle,
+          `Expected built createCotRenderer + land-unit bundle to exclude "${marker}"`,
+        ).not.toContain(marker);
+      }
+    }
+  });
 });

@@ -10,6 +10,7 @@ import {
   COT_ROOT_LABELS,
   COT_TACTICAL_MARKERS,
   cotToSidc,
+  createCotRenderer,
   getCotTacticalMarker,
   isCotAffiliation,
   isCotBattleDimension,
@@ -22,6 +23,7 @@ import {
 import {
   buildSidc,
   CORE_SYMBOL_SETS,
+  createSymbolRegistry,
   parseSidc,
   SIDC_AMPLIFIERS,
   SIDC_CONTEXTS,
@@ -31,6 +33,7 @@ import {
   THEME_NAMES,
 } from '../src/index.js';
 import { computeMapLibreIconOffset } from '../src/maplibre.js';
+import { airSymbolSet } from '../src/sets/air.js';
 import { landUnitSymbolSet } from '../src/sets/land-unit.js';
 
 /**
@@ -907,5 +910,103 @@ describe('Extended v0.2 CoT Bridge — Space (05), Control Measures (25), Activi
     const nonAtomWaypoint = renderCotSymbol('b-m-p-w');
     expect(nonAtomWaypoint.fallback).toBe(false);
     expect(nonAtomWaypoint.markerCode).toBe('b-m-p-w');
+  });
+});
+
+describe('createCotRenderer scoped tree-shakeable factory', () => {
+  it('scopes atom rendering to explicit sets while still rendering all curated non-atom markers', () => {
+    const landCot = createCotRenderer({
+      sets: [landUnitSymbolSet],
+      theme: 'low-light',
+      size: 48,
+    });
+
+    const infantry = landCot.renderCotSymbol('a-f-G-U-C-I');
+    assertWellFormedSafeSvgXml(infantry.svg);
+    expect(infantry.fallback).toBe(false);
+    expect(infantry.sidc).toBe('10031000001211000000');
+    expect(infantry.svg).toContain('data-theme="low-light"');
+    expect(infantry.svg).toContain('data-entity="121100"');
+
+    // Air atom degrades to frame-only fallback because only landUnitSymbolSet is bound
+    const hostileUav = landCot.renderCotSymbol('a-h-A-M-F-Q');
+    assertWellFormedSafeSvgXml(hostileUav.svg);
+    expect(hostileUav.fallback).toBe(true);
+    expect(hostileUav.sidc).toBe('10060100001103000000');
+
+    // Non-atom tactical markers render cleanly with bound default theme/size
+    const alert = landCot.renderCotSymbol('b-a-o-tbl');
+    assertWellFormedSafeSvgXml(alert.svg);
+    expect(alert.fallback).toBe(false);
+    expect(alert.markerCode).toBe('b-a-o-tbl');
+    expect(alert.svg).toContain('data-theme="low-light"');
+  });
+
+  it('supports pre-built IconRegistry and per-call option, set, registry, and sidcOptions overrides', () => {
+    const airRegistry = createSymbolRegistry([airSymbolSet]);
+    const renderer = createCotRenderer({
+      registry: airRegistry,
+      theme: 'standard',
+      size: 64,
+      sidcOptions: {
+        status: SIDC_STATUSES.PRESENT_DAMAGED,
+        isHeadquarters: true,
+      },
+    });
+
+    // Bound airRegistry resolves Air atoms but falls back on Land Unit atoms
+    const drone = renderer.renderCotSymbol('a-h-A-M-F-Q');
+    expect(drone.fallback).toBe(false);
+    expect(drone.parsed?.status).toBe(SIDC_STATUSES.PRESENT_DAMAGED);
+    expect(drone.parsed?.isHeadquarters).toBe(true);
+
+    const landFallback = renderer.renderCotSymbol('a-f-G-U-C-I');
+    expect(landFallback.fallback).toBe(true);
+
+    // Per-call sets overlay composes onto the bound registry and shallow-merges sidcOptions
+    const landWithOverlay = renderer.renderCotSymbol('a-f-G-U-C-I', {
+      theme: 'high-contrast',
+      sets: [landUnitSymbolSet],
+      sidcOptions: {
+        amplifier: SIDC_AMPLIFIERS.BATTALION_SQUADRON,
+      },
+    });
+    assertWellFormedSafeSvgXml(landWithOverlay.svg);
+    expect(landWithOverlay.fallback).toBe(false);
+    expect(landWithOverlay.svg).toContain('data-theme="high-contrast"');
+    expect(landWithOverlay.parsed?.status).toBe(SIDC_STATUSES.PRESENT_DAMAGED);
+    expect(landWithOverlay.parsed?.isHeadquarters).toBe(true);
+    expect(landWithOverlay.parsed?.amplifier).toBe(SIDC_AMPLIFIERS.BATTALION_SQUADRON);
+
+    // Per-call registry replaces the bound registry cleanly
+    const landOnlyRegistry = createSymbolRegistry([landUnitSymbolSet]);
+    const replacedAir = renderer.renderCotSymbol('a-h-A-M-F-Q', {
+      registry: landOnlyRegistry,
+      sidcOptions: {
+        status: SIDC_STATUSES.PRESENT,
+      },
+    });
+    expect(replacedAir.fallback).toBe(true);
+    expect(replacedAir.parsed?.status).toBe(SIDC_STATUSES.PRESENT);
+    expect(replacedAir.parsed?.isHeadquarters).toBe(true);
+  });
+
+  it('renders frame-only atom fallbacks and safe malformed fallbacks when created with no sets or registry', () => {
+    const bareCot = createCotRenderer();
+
+    const atom = bareCot.renderCotSymbol('a-f-G-U-C-I');
+    assertWellFormedSafeSvgXml(atom.svg);
+    expect(atom.fallback).toBe(true);
+    expect(atom.sidc).toBe('10031000001211000000');
+
+    const waypoint = bareCot.renderCotSymbol('b-m-p-w');
+    assertWellFormedSafeSvgXml(waypoint.svg);
+    expect(waypoint.fallback).toBe(false);
+    expect(waypoint.markerCode).toBe('b-m-p-w');
+
+    const xss = bareCot.renderCotSymbol('b-a-o-<script>alert(1)</script>');
+    assertWellFormedSafeSvgXml(xss.svg);
+    expect(xss.fallback).toBe(true);
+    expect(xss.svg).not.toContain('<script');
   });
 });

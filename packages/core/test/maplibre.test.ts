@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { renderCotSymbol } from '../src/cot.js';
+import { createCotRenderer, renderCotSymbol } from '../src/cot.js';
 import {
   buildSidc,
   parseSidc,
@@ -375,9 +375,12 @@ describe('@mil-std-icons/core/maplibre', () => {
       expect(result.rendered.height).toBe(base.height);
     });
 
-    it('enforces themeMode: resolved even when caller passes themeMode: css-vars', async () => {
+    it('enforces themeMode: resolved for SIDC inputs even when caller passes themeMode: css-vars', async () => {
       const { calls: imgCalls, loadImage } = createMockImageLoader();
       const { calls: dataCalls, rasterizeImageData } = createMockRasterizer();
+      const parsedResult = parseSidc(INFANTRY_SIDC);
+      expect(parsedResult.ok).toBe(true);
+      if (!parsedResult.ok) return;
 
       for (const theme of THEME_NAMES) {
         const imgResult = await renderSymbolToImage(INFANTRY_SIDC, {
@@ -388,14 +391,12 @@ describe('@mil-std-icons/core/maplibre', () => {
         });
         expect(imgResult.rendered.svg).not.toContain('var(--msi-');
 
-        const dataResult = await renderSymbolToImageData(
-          { cotType: 'b-a-o-tbl' },
-          {
-            theme,
-            themeMode: 'css-vars',
-            rasterizeImageData,
-          },
-        );
+        const dataResult = await renderSymbolToImageData(parsedResult.value, {
+          theme,
+          themeMode: 'css-vars',
+          sets: [landUnitSymbolSet],
+          rasterizeImageData,
+        });
         expect(dataResult.rendered.svg).not.toContain('var(--msi-');
       }
 
@@ -406,7 +407,7 @@ describe('@mil-std-icons/core/maplibre', () => {
       }
     });
 
-    it('supports SIDC string, ParsedSidc, { cotType }, and pre-rendered symbol inputs', async () => {
+    it('supports SIDC string, ParsedSidc, and pre-rendered inputs including renderCotSymbol() and createCotRenderer()', async () => {
       const { rasterizeImageData } = createMockRasterizer();
       const parsedResult = parseSidc(INFANTRY_SIDC);
       expect(parsedResult.ok).toBe(true);
@@ -420,18 +421,52 @@ describe('@mil-std-icons/core/maplibre', () => {
       expect(fromParsed.rendered.svg).not.toContain('var(--msi-');
       expect(fromParsed.rendered.svg).toContain('data-entity="121100"');
 
-      const fromCotAtom = await renderSymbolToImageData(
-        { cotType: 'a-f-G-U-C-I' },
-        { rasterizeImageData },
-      );
-      expect(fromCotAtom.rendered.svg).toContain('data-sidc="10031000001211000000"');
-
-      const preRenderedCot = renderCotSymbol('b-a-o-tbl', { size: 48 });
-      const fromPreRendered = await renderSymbolToImageData(preRenderedCot, {
+      const scopedCot = createCotRenderer({ sets: [landUnitSymbolSet], themeMode: 'resolved' });
+      const preRenderedCotAtom = scopedCot.renderCotSymbol('a-f-G-U-C-I', { size: 48 });
+      const fromCotAtom = await renderSymbolToImageData(preRenderedCotAtom, {
         rasterizeImageData,
       });
-      expect(fromPreRendered.rendered).toBe(preRenderedCot);
-      expect(fromPreRendered.width).toBe(Math.round(preRenderedCot.width));
+      expect(fromCotAtom.rendered).toBe(preRenderedCotAtom);
+      expect(fromCotAtom.rendered.svg).toContain('data-sidc="10031000001211000000"');
+
+      const preRenderedCotMarker = renderCotSymbol('b-a-o-tbl', {
+        size: 48,
+        themeMode: 'resolved',
+      });
+      const fromPreRendered = await renderSymbolToImageData(preRenderedCotMarker, {
+        rasterizeImageData,
+      });
+      expect(fromPreRendered.rendered).toBe(preRenderedCotMarker);
+      expect(fromPreRendered.width).toBe(Math.round(preRenderedCotMarker.width));
+
+      const { calls, loadImage } = createMockImageLoader();
+      const imgFromCot = await renderSymbolToImage(preRenderedCotMarker, {
+        pixelRatio: 2,
+        loadImage,
+      });
+      expect(imgFromCot.rendered).toBe(preRenderedCotMarker);
+      expect(imgFromCot.pixelRatio).toBe(2);
+      expect(imgFromCot.width).toBe(Math.round(preRenderedCotMarker.width * 2));
+
+      const map: MapLibreMapLike = {
+        hasImage: vi.fn(() => false),
+        addImage: vi.fn(),
+      };
+      const addedCot = await addMilStdImage(map, 'cot-infantry', preRenderedCotAtom, {
+        pixelRatio: 2,
+        rasterizeImageData,
+      });
+      expect(addedCot.added).toBe(true);
+      expect(addedCot.rendered).toBe(preRenderedCotAtom);
+      expect(map.addImage).toHaveBeenCalledWith(
+        'cot-infantry',
+        expect.objectContaining({
+          width: addedCot.width,
+          height: addedCot.height,
+          data: expect.any(Uint8ClampedArray),
+        }),
+        { pixelRatio: 2, sdf: false },
+      );
 
       const minimalPreRendered = {
         svg: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#000"/></svg>',
@@ -439,7 +474,6 @@ describe('@mil-std-icons/core/maplibre', () => {
         height: 20,
         anchor: { x: 10, y: 10 },
       };
-      const { calls, loadImage } = createMockImageLoader();
       const fromMinimal = await renderSymbolToImage(minimalPreRendered, {
         pixelRatio: 2,
         loadImage,
@@ -447,9 +481,14 @@ describe('@mil-std-icons/core/maplibre', () => {
       expect(fromMinimal.width).toBe(40);
       expect(fromMinimal.height).toBe(40);
       expect(fromMinimal.iconOffset).toEqual([0, 0]);
-      expect(calls[0]?.svg).toContain('xmlns="http://www.w3.org/2000/svg"');
-      expect(calls[0]?.svg).toContain('width="40"');
-      expect(calls[0]?.svg).toContain('height="40"');
+      expect(calls[1]?.svg).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(calls[1]?.svg).toContain('width="40"');
+      expect(calls[1]?.svg).toContain('height="40"');
+
+      // Legacy { cotType } objects are no longer accepted directly by maplibre helpers
+      await expect(
+        renderSymbolToImageData({ cotType: 'a-f-G-U-C-I' } as never, { rasterizeImageData }),
+      ).rejects.toThrow(RangeError);
     });
 
     it('forwards opticalSizing and detail options cleanly through renderSymbolToImage, renderSymbolToImageData, and addMilStdImage', async () => {

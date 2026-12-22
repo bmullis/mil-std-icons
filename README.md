@@ -20,7 +20,7 @@ Built for modern browsers, React and SSR web frameworks, and WebGL map engines s
 - **Unframed Point Control Measures (`25`) with exact geospatial anchors:** 35 unframed point tactical graphics (`Checkpoint`, `Landing Zone`, `Target Reference Point`, `Casualty Collection Point`, etc.) with affiliation strokes/fills, crisp dark-map halos, Planned/Anticipated dashed styles, and per-entity `'bottom-tip'` or `'center'` anchors that flow directly into `computeMapLibreIconOffset()`.
 - **Automatic small-scale Optical Sizing + opt-in Detail LOD:** Enabled by default (`opticalSizing: true`), smooth non-linear stroke, halo, and typography compensation keeps `20px–36px` map markers crisp while converging to exact `1.0×` MIL-STD proportions at `64px+`. Pair with opt-in `detail: 'full' | 'auto' | 'compact'` (default `'full'`) for dense map views without ever degrading generated ARIA descriptions.
 - **4 built-in dual-mode themes:** `standard`, `low-light` (TOC / night-friendly), `high-contrast`, and `monochrome` — emitted either with concrete inline colors (`themeMode: 'resolved'`, default for standalone `<img>`, Canvas, and WebGL textures) or live `--msi-*` CSS custom properties (`themeMode: 'css-vars'`).
-- **First-class Cursor on Target (CoT) bridge + 12 Tactical Markers:** Bidirectional `cotToSidc()` / `sidcToCot()` conversion across all 11 symbol sets plus `renderCotSymbol()` supporting both CoT atom entities (`a-*`) and 12 non-atom tactical markers (`b-a-o-tbl`, `b-m-p-*`, etc.) through one seam.
+- **First-class Cursor on Target (CoT) bridge + 12 Tactical Markers:** Bidirectional `cotToSidc()` / `sidcToCot()` conversion across all 11 symbol sets plus tree-shakeable `createCotRenderer()` and zero-config `renderCotSymbol()` supporting both CoT atom entities (`a-*`) and 12 non-atom tactical markers (`b-a-o-tbl`, `b-m-p-*`, etc.) through one seam.
 - **Zero-dependency MapLibre GL helper + SSR-safe React components:** DPR-aware SVG rasterization and `map.addImage()` registration via `@mil-std-icons/core/maplibre`, and typed `<TacSymbol />` / `<CotSymbol />` React components via `@mil-std-icons/react` rendered directly from the SVG AST with zero `dangerouslySetInnerHTML`.
 
 ## Packages & Subpath Exports
@@ -29,7 +29,7 @@ Built for modern browsers, React and SSR web frameworks, and WebGL map engines s
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `@mil-std-icons/core`                         | 20-digit SIDC engine, XSS-safe SVG AST renderer, 4 themes, optical sizing & LOD                | **0**                                      |
 | `@mil-std-icons/core/legacy`                  | Opt-in 15-char MIL-STD-2525C converter (`isSidc15`, `sidc15To20`, `normalizeSidc`)             | **0**                                      |
-| `@mil-std-icons/core/cot`                     | Cursor on Target (`CoT Type`) parser, 11-set SIDC bridge, `renderCotSymbol()`, 12 markers      | **0**                                      |
+| `@mil-std-icons/core/cot`                     | CoT parser, 11-set SIDC bridge, `createCotRenderer()`, `renderCotSymbol()`, 12 markers         | **0**                                      |
 | `@mil-std-icons/core/maplibre`                | DPR-aware SVG rasterizer, `computeMapLibreIconOffset()`, `addMilStdImage()`                    | **0**                                      |
 | `@mil-std-icons/core/sets/core`               | Backwards-compatible v0.1 barrel exporting the 7 Core Tactical Pack sets (140 entities, 103 m) | **0**                                      |
 | `@mil-std-icons/core/sets/all`                | Convenience barrel exporting all 11 v0.2 sets (224 curated entities, 138 Sector 1/2 modifiers) | **0**                                      |
@@ -184,36 +184,54 @@ const themed = renderSymbol('10030500001102000000', {
 
 ### Cursor on Target Bridge (`@mil-std-icons/core/cot`)
 
+Use `createCotRenderer({ sets })` for strict tree-shaking when bundling a subset of symbol sets, or `renderCotSymbol()` for zero-config rendering across all 11 sets:
+
 ```ts
-import { cotToSidc, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
-import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+import { cotToSidc, createCotRenderer, renderCotSymbol, sidcToCot } from '@mil-std-icons/core/cot';
+import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
 
 const friendlyInfantry = cotToSidc('a-f-G-U-C-I');
 const landingZone = cotToSidc('a-f-G-G-G-P-L-Z'); // Symbol Set 25 Landing Zone
+
+// Scoped, tree-shakeable CoT renderer (only bundles landUnitSymbolSet, never sets/all)
+const cotRenderer = createCotRenderer({
+  size: 48,
+  theme: 'low-light',
+  sets: [landUnitSymbolSet],
+});
+const infantrySvg = cotRenderer.renderCotSymbol('a-f-G-U-C-I');
+
+// Zero-config convenience renderer (defaults to all 11 symbol sets)
 const alertMarker = renderCotSymbol('b-a-o-tbl', {
   size: 48,
   theme: 'high-contrast',
-  sets: allSymbolSets,
 });
 const roundTrip = sidcToCot('10030500001102000000'); // 'a-f-P-S' (Friendly Satellite)
 ```
 
 ### MapLibre GL Helper (`@mil-std-icons/core/maplibre`)
 
-```ts
-import { addMilStdImage } from '@mil-std-icons/core/maplibre';
-import { allSymbolSets } from '@mil-std-icons/core/sets/all';
+`@mil-std-icons/core/maplibre` accepts 20-digit SIDC strings, `ParsedSidc` objects, or pre-rendered `{ svg, width, height, anchor }` results without statically pulling in `@mil-std-icons/core/cot` or unused symbol sets. To register a CoT symbol, pass the output of `createCotRenderer(...).renderCotSymbol(...)` or `renderCotSymbol(...)` directly:
 
-// Rasterizes at active DPR in resolved color mode and registers with MapLibre GL
+```ts
+import { createCotRenderer } from '@mil-std-icons/core/cot';
+import { addMilStdImage } from '@mil-std-icons/core/maplibre';
+import { landUnitSymbolSet } from '@mil-std-icons/core/sets/land-unit';
+
+const cotRenderer = createCotRenderer({
+  size: 32,
+  theme: 'low-light',
+  themeMode: 'resolved',
+  detail: 'auto',
+  sets: [landUnitSymbolSet],
+});
+
+// Rasterizes at active DPR and registers with MapLibre GL
 const { iconOffset } = await addMilStdImage(
   map,
   'friendly-infantry',
-  { cotType: 'a-f-G-U-C-I' },
+  cotRenderer.renderCotSymbol('a-f-G-U-C-I'),
   {
-    size: 32,
-    theme: 'low-light',
-    detail: 'auto',
-    sets: allSymbolSets,
     overwrite: true, // Safely updates or replaces when switching themes
   },
 );
